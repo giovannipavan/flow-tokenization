@@ -1,0 +1,2 @@
+name,d,hidden,tables,lr,schedule,epochs,norm,dropout,seed,best_epoch,train_mae,tune_mae,last_tune_mae,gap,n_params,minutes
+base,16,"[256, 128]",separate,0.001,constant,20,,0.0,0,4,1.905821681022644,1.6833003759384155,1.6832101345062256,-0.22252130508422852,114481,1.0
