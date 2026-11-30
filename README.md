@@ -91,9 +91,11 @@ the old folder first if you want to keep it. The values used are recorded in
 {
   "name": "default",
   "split": "val",
-  "models": ["b0", "b1", "b2", "b4"],
+  "models": ["b0", "b1", "b2", "b3", "b4"],
   "b1": {"identifier": "L2", "orientation": "server_client", "min_flows": 1000},
   "b2": {"lambda": 1e-5, "epochs": 5, "lr": 0.01, "gamma": 0.5, "batch": 4096, "seed": 0},
+  "b3": {"d": 8, "hidden": [256], "shared_tables": true, "lin_rtt": true, "lin_quantile": 0.99,
+         "init": "he", "lr": 0.003, "epochs": 25, "batch": 4096, "clip": true, "seed": 0},
   "b4": {"n_trees": 411, "learning_rate": 0.1, "num_leaves": 63, "min_data_in_leaf": 50,
          "min_data_per_group": 50, "cat_smooth": 10, "max_cat_threshold": 32, "seed": 0}
 }
@@ -138,7 +140,7 @@ the same flows.
 | `b0` | global median of the training split | `flows_prepared` | get the floor: error with no information |
 | `b1` | median per endpoint pair, with fallback pair -> ASN pair -> global median | `flows_prepared` | measure the value of the endpoint identity alone |
 | `b2` | linear model: intercept + `log(start_rtt)` + one coefficient per category value | `data/encoded` | measure additive effects, without interactions |
-| `b3` | MLP on the same inputs *(not implemented yet)* | `data/encoded` | reference for the token-based models |
+| `b3` | MLP: embeddings of the codes + `log(start_rtt)` and `start_rtt` -> one hidden layer of 256 units | `data/encoded` | reference for the token-based models |
 | `b4` | LightGBM with categorical inputs | `data/encoded` | strong tabular reference; feature importance |
 
 `b1` has six variants: `identifier` is `site` or `L2` (L2 = IPv4 /24 or IPv6 /48 prefix),
@@ -188,9 +190,11 @@ FNAL, missing site, ambiguous orientation and flows longer than one minute.
 | B0 global median | 3.298 | 47.29 | 5.812 | 4.510 | 23.55 |
 | B1 median per (server, client) L2 prefix pair | 2.209 | 47.23 | 5.377 | 4.861 | 23.07 |
 | B2 linear model | 1.966 | 47.22 | 5.264 | 4.599 | 23.03 |
-| B4 LightGBM | **1.833** | 47.08 | **4.945** | **4.563** | **22.64** |
+| B3 MLP | 1.807 | 47.20 | 4.730 | 4.589 | 22.26 |
+| B4 LightGBM | 1.829 | 47.06 | 4.927 | 4.561 | 22.62 |
 
-The up-to-date numbers are in `results/summary.csv`.
+B3 is a single training run (seed 0); over three seeds in the working notebook its MAE is
+1.803 ± 0.008. The up-to-date numbers are in `results/summary.csv`.
 
 ## Repository layout
 

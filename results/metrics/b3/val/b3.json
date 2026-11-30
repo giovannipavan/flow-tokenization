@@ -1,0 +1,32 @@
+{
+  "mae": 1.8066725468955733,
+  "rmse": 47.2011515608063,
+  "rmse_robust": 4.7298467073002115,
+  "p90_abs": 4.589311819458007,
+  "p99_abs": 22.258106937332265,
+  "n_flows": 10069254,
+  "robust_rmse_thresholds": [
+    -184.23263,
+    58.82300000000002
+  ],
+  "model": "B3 MLP (L1)",
+  "n_params": 38049,
+  "train_time_s": 159.8,
+  "n_train_flows": 4000667,
+  "device": "cpu",
+  "s_lin": 251.27000427246094,
+  "n_clipped": 423,
+  "d": 8,
+  "hidden": [
+    256
+  ],
+  "shared_tables": true,
+  "lin_rtt": true,
+  "lin_quantile": 0.99,
+  "init": "he",
+  "lr": 0.003,
+  "epochs": 25,
+  "batch": 4096,
+  "clip": true,
+  "seed": 0
+}

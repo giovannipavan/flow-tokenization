@@ -21,6 +21,7 @@ MODULES = {
     "b0": "flowtok.models.b0_median",
     "b1": "flowtok.models.b1_pair_median",
     "b2": "flowtok.models.b2_linear",
+    "b3": "flowtok.models.b3_mlp",
     "b4": "flowtok.models.b4_lightgbm",
 }
 
