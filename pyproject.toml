@@ -36,3 +36,13 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["scratch"]   # personal notebooks are not checked
+
+[tool.ruff.lint]
+# E/F: errors and pyflakes (undefined names, unused imports/variables)
+# I: import order   B: common bugs   UP: modern Python syntax
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]              # line length is left to the formatter (long SQL strings are fine)

@@ -124,7 +124,7 @@ def tune(cfg, tuning):
     names = list(tuning["grid"])
     rows = []
     for values in product(*tuning["grid"].values()):
-        setting = dict(zip(names, values))
+        setting = dict(zip(names, values, strict=True))
         t0 = time.time()
         model = lgb.train(lgb_params({**cfg, **setting}), d_train,
                           num_boost_round=int(tuning["max_trees"]),

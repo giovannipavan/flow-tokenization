@@ -86,7 +86,7 @@ def run(con, cfg, split, model_dir):
         out = (model_dir / f"b1_level{level}.parquet").as_posix()
         con.execute(f"COPY b1_level{level} TO '{out}' (FORMAT parquet)")
 
-    n_medians = sum(con.execute(f"SELECT COUNT(*) FROM b1_level{l}").fetchone()[0] for l in (1, 2))
+    n_medians = sum(con.execute(f"SELECT COUNT(*) FROM b1_level{level}").fetchone()[0] for level in (1, 2))
     info = {
         "model": f"B1 median per {ident} pair ({orient})",
         "n_params": int(n_medians) + 1,

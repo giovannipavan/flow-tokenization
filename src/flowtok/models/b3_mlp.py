@@ -35,7 +35,7 @@ import torch
 import torch.nn as nn
 
 from flowtok import data, evaluation
-from flowtok.models import b2_linear     # load, rtt_transform, apply_rtt (same log transform as B2)
+from flowtok.models import b2_linear  # load, rtt_transform, apply_rtt (same log transform as B2)
 
 DEFAULTS = {
     "d": 8,                  # embedding dimension
@@ -79,7 +79,7 @@ def table_names(meta, shared):
 class MLP(nn.Module):
     def __init__(self, n_codes, d, hidden, initial_output, table_names, n_num, init="he"):
         super().__init__()
-        size = dict(zip(table_names, n_codes))                 # shared columns have the same size
+        size = dict(zip(table_names, n_codes, strict=True))    # shared columns have the same size
         self.table_names = list(table_names)
         self.emb = nn.ModuleDict({k: nn.Embedding(size[k], d) for k in dict.fromkeys(table_names)})
 
