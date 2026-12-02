@@ -1,6 +1,6 @@
 """Train, evaluate and save the models listed in a config.
 
-Usage:  python -m flowtok.run_baselines configs/default.json
+Usage:  uv run python -m flowtok.run_baselines configs/default.yaml [--seed N | --seed-index I] [--models b3 ...]
 
 For each model in cfg["models"]:
     1. train the final model (run) and predict the split cfg["split"];
@@ -16,9 +16,12 @@ does not stop the others.
 import argparse
 import json
 import multiprocessing as mp
+import random
+import subprocess
 import time
 from datetime import datetime
 
+import numpy as np
 import pandas as pd
 
 from flowtok import config, data, db, evaluation, models, paths
@@ -54,14 +57,50 @@ def resolve_seed(cfg, args):
     return None
 
 
+def run_dirs(cfg):
+    """Output folders of this run; with a seed, one subfolder per seed (seed_<k>)."""
+    name, split = cfg["name"], cfg["split"]
+    sub = [] if cfg["seed"] is None else [f"seed_{cfg['seed']}"]
+    return {
+        "metrics": paths.METRICS_DIR.joinpath(name, split, *sub),
+        "models": paths.MODELS_DIR.joinpath(name, *sub),
+        "predictions": paths.PREDICTIONS_DIR.joinpath(name, split, *sub),
+    }
+
+
+def model_config(cfg, m):
+    """Config block of model m, with the seed of this run if the model uses a seed."""
+    block = dict(cfg.get(m, {}))
+    if cfg["seed"] is not None and "seed" in getattr(models.get(m), "DEFAULTS", {}):
+        block["seed"] = cfg["seed"]
+    return block
+
+
+def git_commit():
+    """Short hash of the current git commit (to trace every result back to its code), or None."""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=paths.PROJECT_ROOT,
+        )
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def update_summary(rows):
-    """Add the new rows to results/summary.csv, replacing older rows of the same run/split/model."""
+    """Add the new rows to results/summary.csv, replacing older rows of the same run/split/model/seed."""
+    keys = ["run", "split", "model", "seed"]
     new = pd.DataFrame(rows)
     if paths.SUMMARY_FILE.exists():
         old = pd.read_csv(paths.SUMMARY_FILE)
-        keep = ~old.set_index(["run", "split", "model"]).index.isin(
-            new.set_index(["run", "split", "model"]).index
-        )
+        if "seed" not in old.columns:  # rows written before seeds existed
+            old["seed"] = "default"
+        old["seed"] = old["seed"].fillna("default").astype(str)
+        keep = ~old.set_index(keys).index.isin(new.set_index(keys).index)
         new = pd.concat([old[keep], new], ignore_index=True)
     paths.SUMMARY_FILE.parent.mkdir(parents=True, exist_ok=True)
     new.to_csv(paths.SUMMARY_FILE, index=False)
@@ -71,9 +110,14 @@ def update_summary(rows):
 def run_model(cfg, m):
     """Train, evaluate and save one model. Runs in a separate process (see module docstring)."""
     name, split = cfg["name"], cfg["split"]
-    metrics_dir = paths.METRICS_DIR / name / split
-    model_dir = paths.MODELS_DIR / name
-    predictions_dir = paths.PREDICTIONS_DIR / name / split
+    dirs = run_dirs(cfg)
+    metrics_dir, model_dir, predictions_dir = dirs["metrics"], dirs["models"], dirs["predictions"]
+    block = model_config(cfg, m)
+    if (
+        cfg["seed"] is not None
+    ):  # Python and NumPy randomness (torch and LightGBM get the seed from block)
+        random.seed(cfg["seed"])
+        np.random.seed(cfg["seed"])
 
     t0 = time.time()
     con = db.connect()
@@ -81,7 +125,7 @@ def run_model(cfg, m):
     db.register_encoded(con)
     thresholds = evaluation.robust_thresholds(con, data.load_meta())
 
-    pred_table, info, extras = models.get(m).run(con, cfg.get(m, {}), split, model_dir)
+    pred_table, info, extras = models.get(m).run(con, block, split, model_dir)
     print("  evaluating ...", flush=True)
     result = evaluation.evaluate(con, pred_table, split, thresholds)
     overall = result.iloc[0]
@@ -92,6 +136,8 @@ def run_model(cfg, m):
         table.to_csv(metrics_dir / f"{m}_{extra_name}.csv", index=False)
     summary = {
         **{k: float(overall[k]) for k in evaluation.METRICS},
+        "seed": cfg["seed"],
+        "git_commit": git_commit(),
         "n_flows": int(overall["n"]),
         "robust_rmse_thresholds": thresholds,
         **info,
@@ -115,6 +161,7 @@ def run_model(cfg, m):
                 "run": name,
                 "split": split,
                 "model": m,
+                "seed": "default" if cfg["seed"] is None else str(cfg["seed"]),
                 "description": info.get("model", m),
                 **{k: round(float(overall[k]), 4) for k in evaluation.METRICS},
                 "n_params": info.get("n_params"),
@@ -148,8 +195,9 @@ def main():
             f"data/encoded/{split}_enc.parquet not found: run `python -m flowtok.prepare`."
         )
 
-    metrics_dir = paths.METRICS_DIR / name / split
-    for d in (metrics_dir, paths.PREDICTIONS_DIR / name / split):
+    dirs = run_dirs(cfg)
+    metrics_dir = dirs["metrics"]
+    for d in (metrics_dir, dirs["predictions"]):
         d.mkdir(parents=True, exist_ok=True)
     with open(metrics_dir / "config.json", "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
