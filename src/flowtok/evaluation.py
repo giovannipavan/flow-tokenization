@@ -43,21 +43,43 @@ def robust_thresholds(con, meta=None):
 
 
 def check_predictions(con, pred_table, split):
-    """One finite prediction for every flow of the split, no duplicates."""
-    n_flows, n_pred, n_missing, n_bad = con.execute(f"""
-        SELECT COUNT(*),
-               COUNT(p.pred),
-               COUNT(*) - COUNT(p.pred),
-               COUNT(*) FILTER (WHERE NOT isfinite(p.pred))
-        FROM {split}_enc AS e
-        LEFT JOIN {pred_table} AS p ON e.flow_id = p.flow_id AND e.t_start = p.t_start
-    """).fetchone()
-    n_rows = con.execute(f"SELECT COUNT(*) FROM {pred_table}").fetchone()[0]
-    if n_missing > 0 or n_bad > 0 or n_rows != n_flows:
+    """Require exactly one finite prediction for every flow of the split.
+
+    The key of a flow is (flow_id, t_start). Raise a ValueError if the prediction table has
+    duplicated keys, misses flows of the split, contains flows outside the split, or has
+    NULL / NaN / infinite predictions. Each problem is counted separately, so that a
+    duplicate cannot hide behind a join (a duplicated key would be counted twice in
+    `evaluate`).
+    """
+    counts = (
+        con.execute(f"""
+        SELECT
+            (SELECT COUNT(*) FROM {split}_enc)  AS n_flows,
+            (SELECT COUNT(*) FROM {pred_table}) AS n_rows,
+            (SELECT COUNT(*) FROM (
+                 SELECT flow_id, t_start FROM {pred_table}
+                 GROUP BY flow_id, t_start HAVING COUNT(*) > 1
+             ))                                 AS n_duplicated_keys,
+            (SELECT COUNT(*) FROM {split}_enc ANTI JOIN {pred_table}
+                 USING (flow_id, t_start))      AS n_missing,
+            (SELECT COUNT(*) FROM {pred_table} ANTI JOIN {split}_enc
+                 USING (flow_id, t_start))      AS n_extra,
+            (SELECT COUNT(*) FROM {pred_table}
+                 WHERE pred IS NULL OR NOT isfinite(pred)) AS n_non_finite
+    """)
+        .df()
+        .iloc[0]
+    )
+
+    problems = ["n_duplicated_keys", "n_missing", "n_extra", "n_non_finite"]
+    if any(counts[p] > 0 for p in problems):
         raise ValueError(
-            f"Predictions do not match the {split} split: {n_flows:,} flows, "
-            f"{n_rows:,} predictions, {n_missing:,} flows without prediction, "
-            f"{n_bad:,} non-finite predictions."
+            f"Predictions do not match the {split} split: {counts['n_flows']:,} flows, "
+            f"{counts['n_rows']:,} prediction rows, "
+            f"{counts['n_duplicated_keys']:,} duplicated keys, "
+            f"{counts['n_missing']:,} flows without prediction, "
+            f"{counts['n_extra']:,} predictions for flows not in the split, "
+            f"{counts['n_non_finite']:,} NULL or non-finite predictions."
         )
 
 
