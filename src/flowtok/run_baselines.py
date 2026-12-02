@@ -70,8 +70,8 @@ def run_model(cfg, m):
     with open(metrics_dir / f"{m}.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
-    # predictions (not committed; "save_predictions": false in the config to skip)
-    if cfg.get("save_predictions", True):
+    # predictions (not committed): saved only with "save_predictions": true in the config
+    if cfg.get("save_predictions", False):
         out = (predictions_dir / f"{m}.parquet").as_posix()
         con.execute(
             f"COPY (SELECT flow_id, t_start, pred FROM {pred_table}) TO '{out}' (FORMAT parquet)"
