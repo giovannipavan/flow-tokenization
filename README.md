@@ -48,13 +48,30 @@ See `AGENTS.md` for the fields, the leakage rules and the splits, and
 
 ## Setup
 
+## Setup
+
+The environment is managed with [uv](https://docs.astral.sh/uv/). Dependencies are declared in
+`pyproject.toml` and pinned in `uv.lock`; the Python version is fixed in `.python-version`.
+
 ```bash
-git clone https://github.com/giovannipavan/flow-tokenization.git
-cd flow-tokenization
-python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-pip install -e .                 # makes the package `flowtok` (in src/) importable
+# once per machine: install uv (macOS/Linux)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# once per clone, from the repository root
+uv sync                       # creates .venv with the pinned versions (dev tools included)
+uv run pre-commit install     # runs ruff check / ruff format at every commit
+```
+
+Run every command through uv, e.g. `uv run python -m flowtok.run_baselines configs/quick.json`,
+or activate the environment with `source .venv/bin/activate`.
+To add a dependency use `uv add <package>` (never `pip install`), so that `uv.lock` is updated
+for everyone. For notebooks, select the kernel `.venv/bin/python`.
+
+Checks:
+
+```bash
+uv run pytest                        # tests in tests/
+uv run pre-commit run --all-files    # ruff and basic file checks on the whole repository
 ```
 
 ## Running the pipeline
