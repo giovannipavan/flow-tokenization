@@ -36,9 +36,9 @@ def load_encoded(name, meta=None):
 
 def to_arrays(df, meta):
     """Split a loaded set into numpy arrays: X (codes, int32), rtt (float32), y (float32)."""
-    X   = df[meta["id_columns"]].to_numpy(np.int32)
+    X = df[meta["id_columns"]].to_numpy(np.int32)
     rtt = df["start_rtt"].to_numpy(np.float32)
-    y   = df[meta["target"]].to_numpy(np.float32)
+    y = df[meta["target"]].to_numpy(np.float32)
     return X, rtt, y
 
 

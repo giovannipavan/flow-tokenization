@@ -19,11 +19,11 @@ from flowtok import data
 
 # subgroup name -> SQL condition on the columns of the encoded set
 SUBGROUPS = {
-    "overall":               "TRUE",
-    "FNAL":                  "server_site = 'USCMS-FNAL-WC1' OR client_site = 'USCMS-FNAL-WC1'",
-    "missing site":          "server_site = 'MISSING' OR client_site = 'MISSING'",
+    "overall": "TRUE",
+    "FNAL": "server_site = 'USCMS-FNAL-WC1' OR client_site = 'USCMS-FNAL-WC1'",
+    "missing site": "server_site = 'MISSING' OR client_site = 'MISSING'",
     "ambiguous orientation": "orientation_ambiguous",
-    "flow > 1 min":          "an_duration_s > 60",
+    "flow > 1 min": "an_duration_s > 60",
 }
 
 METRICS = ["mae", "rmse", "rmse_robust", "p90_abs", "p99_abs"]
@@ -54,9 +54,11 @@ def check_predictions(con, pred_table, split):
     """).fetchone()
     n_rows = con.execute(f"SELECT COUNT(*) FROM {pred_table}").fetchone()[0]
     if n_missing > 0 or n_bad > 0 or n_rows != n_flows:
-        raise ValueError(f"Predictions do not match the {split} split: {n_flows:,} flows, "
-                         f"{n_rows:,} predictions, {n_missing:,} flows without prediction, "
-                         f"{n_bad:,} non-finite predictions.")
+        raise ValueError(
+            f"Predictions do not match the {split} split: {n_flows:,} flows, "
+            f"{n_rows:,} predictions, {n_missing:,} flows without prediction, "
+            f"{n_bad:,} non-finite predictions."
+        )
 
 
 def evaluate(con, pred_table, split, thresholds):

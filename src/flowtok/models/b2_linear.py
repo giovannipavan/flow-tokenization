@@ -47,6 +47,7 @@ class Linear(nn.Module):
 # Data
 # =============================================================================
 
+
 def rtt_transform(rtt_train):
     """Standardized log(start_rtt), with mean and std estimated on the training data."""
     if rtt_train.min() <= 0:
@@ -70,17 +71,35 @@ def load(name, meta):
 # Training and prediction
 # =============================================================================
 
+
 @torch.no_grad()
 def predict(model, X, x, block=500_000):
     """Predictions in blocks, to avoid huge tensors (validation has 10 M rows)."""
     model.eval()
-    out = [model(torch.from_numpy(X[i:i + block]).long(), torch.from_numpy(x[i:i + block]))
-           for i in range(0, len(X), block)]
+    out = [
+        model(torch.from_numpy(X[i : i + block]).long(), torch.from_numpy(x[i : i + block]))
+        for i in range(0, len(X), block)
+    ]
     return torch.cat(out).numpy()
 
 
-def fit(X, x, y, n_codes, lam, epochs, lr, gamma, batch, seed, initial_intercept,
-        X_tune=None, x_tune=None, y_tune=None, patience=None):
+def fit(
+    X,
+    x,
+    y,
+    n_codes,
+    lam,
+    epochs,
+    lr,
+    gamma,
+    batch,
+    seed,
+    initial_intercept,
+    X_tune=None,
+    x_tune=None,
+    y_tune=None,
+    patience=None,
+):
     """Train with Adam and an L1 loss.
 
     Without a tune set: exactly `epochs` epochs, returns the final model.
@@ -89,10 +108,13 @@ def fit(X, x, y, n_codes, lam, epochs, lr, gamma, batch, seed, initial_intercept
     """
     torch.manual_seed(seed)
     model = Linear(n_codes, initial_intercept)
-    opt = torch.optim.Adam([
-        {"params": model.emb.parameters(), "weight_decay": lam},   # coefficients: penalized
-        {"params": [model.w, model.b],     "weight_decay": 0.0},   # slope and intercept: not
-    ], lr=lr)
+    opt = torch.optim.Adam(
+        [
+            {"params": model.emb.parameters(), "weight_decay": lam},  # coefficients: penalized
+            {"params": [model.w, model.b], "weight_decay": 0.0},  # slope and intercept: not
+        ],
+        lr=lr,
+    )
     scheduler = torch.optim.lr_scheduler.ExponentialLR(opt, gamma=gamma)
 
     Xt, xt, yt = torch.from_numpy(X).long(), torch.from_numpy(x), torch.from_numpy(y)
@@ -106,7 +128,7 @@ def fit(X, x, y, n_codes, lam, epochs, lr, gamma, batch, seed, initial_intercept
         order = torch.randperm(n)
         total = 0.0
         for i in range(0, n, batch):
-            idx = order[i:i + batch]
+            idx = order[i : i + batch]
             loss = (model(Xt[idx], xt[idx]) - yt[idx]).abs().mean()
             opt.zero_grad()
             loss.backward()
@@ -123,8 +145,12 @@ def fit(X, x, y, n_codes, lam, epochs, lr, gamma, batch, seed, initial_intercept
                 best_state = copy.deepcopy(model.state_dict())
         row["seconds"] = round(time.time() - t0, 1)
         history.append(row)
-        print("    " + " | ".join(f"{k} = {v:.5g}" if isinstance(v, float) else f"{k} = {v}"
-                                  for k, v in row.items()))
+        print(
+            "    "
+            + " | ".join(
+                f"{k} = {v:.5g}" if isinstance(v, float) else f"{k} = {v}" for k, v in row.items()
+            )
+        )
 
         if X_tune is not None and epoch - best_epoch >= patience:
             print(f"    early stopping: best epoch {best_epoch}")
@@ -139,6 +165,7 @@ def fit(X, x, y, n_codes, lam, epochs, lr, gamma, batch, seed, initial_intercept
 # Final model (used by run_baselines)
 # =============================================================================
 
+
 def run(con, cfg, split, model_dir):
     cfg = {**DEFAULTS, **cfg}
     meta = data.load_meta()
@@ -150,10 +177,10 @@ def run(con, cfg, split, model_dir):
     row_ev, X_ev, rtt_ev, _ = load(f"{split}_enc", meta)
 
     # train + tune, one below the other
-    X_tt   = np.concatenate([X_tr, X_tu])
+    X_tt = np.concatenate([X_tr, X_tu])
     rtt_tt = np.concatenate([rtt_tr, rtt_tu])
-    y_tt   = np.concatenate([y_tr, y_tu])
-    mu, sigma = rtt_transform(rtt_tr)          # standardization estimated on train_enc, as in tuning
+    y_tt = np.concatenate([y_tr, y_tu])
+    mu, sigma = rtt_transform(rtt_tr)  # standardization estimated on train_enc, as in tuning
     x_tt, x_ev = apply_rtt(rtt_tt, mu, sigma), apply_rtt(rtt_ev, mu, sigma)
 
     # the untrained model predicts the median of the training data for every flow
@@ -161,10 +188,19 @@ def run(con, cfg, split, model_dir):
 
     print(f"  training for {int(cfg['epochs'])} epochs on {len(y_tt):,} flows ...", flush=True)
     t0 = time.time()
-    model, _, _ = fit(X_tt, x_tt, y_tt, n_codes,
-                      lam=cfg["lambda"], epochs=int(cfg["epochs"]), lr=cfg["lr"],
-                      gamma=cfg["gamma"], batch=int(cfg["batch"]), seed=int(cfg["seed"]),
-                      initial_intercept=initial)
+    model, _, _ = fit(
+        X_tt,
+        x_tt,
+        y_tt,
+        n_codes,
+        lam=cfg["lambda"],
+        epochs=int(cfg["epochs"]),
+        lr=cfg["lr"],
+        gamma=cfg["gamma"],
+        batch=int(cfg["batch"]),
+        seed=int(cfg["seed"]),
+        initial_intercept=initial,
+    )
     train_time = time.time() - t0
 
     print(f"  trained in {train_time:.0f} s; predicting on {split}_enc ...", flush=True)
@@ -172,8 +208,16 @@ def run(con, cfg, split, model_dir):
     table = evaluation.register_numpy_predictions(con, split, row_ev, pred, "pred_b2")
 
     model_dir.mkdir(parents=True, exist_ok=True)
-    torch.save({"state_dict": model.state_dict(), "n_codes": n_codes, "mu": mu, "sigma": sigma,
-                "id_columns": meta["id_columns"]}, model_dir / "b2.pt")
+    torch.save(
+        {
+            "state_dict": model.state_dict(),
+            "n_codes": n_codes,
+            "mu": mu,
+            "sigma": sigma,
+            "id_columns": meta["id_columns"],
+        },
+        model_dir / "b2.pt",
+    )
 
     info = {
         "model": "B2 linear (L1)",
@@ -188,6 +232,7 @@ def run(con, cfg, split, model_dir):
 # =============================================================================
 # Hyperparameter search (used by tune)
 # =============================================================================
+
 
 def tune(cfg, tuning):
     """Grid over lambda: train on train_enc with early stopping on tune_enc.
@@ -212,12 +257,25 @@ def tune(cfg, tuning):
     for lam in tuning["lambda"]:
         print(f"  lambda = {lam:g}")
         _, best_epoch, history = fit(
-            X_tr, x_tr, y_tr, n_codes, lam=lam, epochs=int(tuning["max_epochs"]), lr=cfg["lr"],
-            gamma=cfg["gamma"], batch=int(cfg["batch"]), seed=int(cfg["seed"]),
-            initial_intercept=initial, X_tune=X_tu, x_tune=x_tu, y_tune=y_tu,
-            patience=int(tuning["patience"]))
-        rows.append({"lambda": lam, "best_epoch": best_epoch,
-                     "tune_mae": float(history["tune_mae"].min())})
+            X_tr,
+            x_tr,
+            y_tr,
+            n_codes,
+            lam=lam,
+            epochs=int(tuning["max_epochs"]),
+            lr=cfg["lr"],
+            gamma=cfg["gamma"],
+            batch=int(cfg["batch"]),
+            seed=int(cfg["seed"]),
+            initial_intercept=initial,
+            X_tune=X_tu,
+            x_tune=x_tu,
+            y_tune=y_tu,
+            patience=int(tuning["patience"]),
+        )
+        rows.append(
+            {"lambda": lam, "best_epoch": best_epoch, "tune_mae": float(history["tune_mae"].min())}
+        )
     table = pd.DataFrame(rows)
     table["gap_to_best"] = table["tune_mae"] - table["tune_mae"].min()
     return table

@@ -17,10 +17,10 @@ from flowtok import paths
 # English names, this mapping is simply skipped.
 LEGACY_COLUMN_NAMES = {
     "porta_servizio": "service_port",
-    "porta_client":   "client_port_band",
-    "verso":          "orientation",
-    "verso_incerto":  "orientation_ambiguous",
-    "an_durata_s":    "an_duration_s",
+    "porta_client": "client_port_band",
+    "verso": "orientation",
+    "verso_incerto": "orientation_ambiguous",
+    "an_durata_s": "an_duration_s",
 }
 
 ENCODED_SETS = ["train_enc", "tune_enc", "val_enc", "test_enc"]
@@ -59,6 +59,8 @@ def register_encoded(con):
     for name in ENCODED_SETS:
         f = paths.ENC_DIR / f"{name}.parquet"
         if f.exists():
-            con.execute(f"CREATE OR REPLACE VIEW {name} AS SELECT * FROM read_parquet('{f.as_posix()}')")
+            con.execute(
+                f"CREATE OR REPLACE VIEW {name} AS SELECT * FROM read_parquet('{f.as_posix()}')"
+            )
             found.append(name)
     return found

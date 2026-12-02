@@ -31,7 +31,8 @@ def update_summary(rows):
     if paths.SUMMARY_FILE.exists():
         old = pd.read_csv(paths.SUMMARY_FILE)
         keep = ~old.set_index(["run", "split", "model"]).index.isin(
-            new.set_index(["run", "split", "model"]).index)
+            new.set_index(["run", "split", "model"]).index
+        )
         new = pd.concat([old[keep], new], ignore_index=True)
     paths.SUMMARY_FILE.parent.mkdir(parents=True, exist_ok=True)
     new.to_csv(paths.SUMMARY_FILE, index=False)
@@ -41,8 +42,8 @@ def update_summary(rows):
 def run_model(cfg, m):
     """Train, evaluate and save one model. Runs in a separate process (see module docstring)."""
     name, split = cfg["name"], cfg["split"]
-    metrics_dir     = paths.METRICS_DIR / name / split
-    model_dir       = paths.MODELS_DIR / name
+    metrics_dir = paths.METRICS_DIR / name / split
+    model_dir = paths.MODELS_DIR / name
     predictions_dir = paths.PREDICTIONS_DIR / name / split
 
     t0 = time.time()
@@ -72,17 +73,27 @@ def run_model(cfg, m):
     # predictions (not committed; "save_predictions": false in the config to skip)
     if cfg.get("save_predictions", True):
         out = (predictions_dir / f"{m}.parquet").as_posix()
-        con.execute(f"COPY (SELECT flow_id, t_start, pred FROM {pred_table}) TO '{out}' (FORMAT parquet)")
+        con.execute(
+            f"COPY (SELECT flow_id, t_start, pred FROM {pred_table}) TO '{out}' (FORMAT parquet)"
+        )
 
     print(result.round(3).to_string(index=False))
     print(f"({time.time() - t0:.0f} s)", flush=True)
 
-    update_summary([{
-        "run": name, "split": split, "model": m, "description": info.get("model", m),
-        **{k: round(float(overall[k]), 4) for k in evaluation.METRICS},
-        "n_params": info.get("n_params"), "train_time_s": info.get("train_time_s"),
-        "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-    }])
+    update_summary(
+        [
+            {
+                "run": name,
+                "split": split,
+                "model": m,
+                "description": info.get("model", m),
+                **{k: round(float(overall[k]), 4) for k in evaluation.METRICS},
+                "n_params": info.get("n_params"),
+                "train_time_s": info.get("train_time_s"),
+                "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            }
+        ]
+    )
 
 
 def main():
@@ -97,7 +108,9 @@ def main():
         print("  with frozen configs: choices made after looking at it bias the final result.")
         print("!" * 78 + "\n")
     if not (paths.ENC_DIR / f"{split}_enc.parquet").exists():
-        raise SystemExit(f"data/encoded/{split}_enc.parquet not found: run `python -m flowtok.prepare`.")
+        raise SystemExit(
+            f"data/encoded/{split}_enc.parquet not found: run `python -m flowtok.prepare`."
+        )
 
     metrics_dir = paths.METRICS_DIR / name / split
     for d in (metrics_dir, paths.PREDICTIONS_DIR / name / split):
@@ -114,7 +127,11 @@ def main():
         p.start()
         p.join()
         if p.exitcode != 0:
-            reason = "crashed (segmentation fault)" if p.exitcode == -11 else f"failed (exit code {p.exitcode})"
+            reason = (
+                "crashed (segmentation fault)"
+                if p.exitcode == -11
+                else f"failed (exit code {p.exitcode})"
+            )
             print(f"  !! {m} {reason}: no results saved for this model.", flush=True)
             failed.append(m)
 

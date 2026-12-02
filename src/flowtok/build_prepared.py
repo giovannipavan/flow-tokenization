@@ -42,9 +42,9 @@ from flowtok import db, paths
 # Parameters (same values as the notebook)
 # =============================================================================
 
-N_THRESHOLD = 1000                                   # min training flows for a named service port
+N_THRESHOLD = 1000  # min training flows for a named service port
 SERVICE_PORT_RANGES = [(20000, 24999), (30000, 30999)]  # always service ports (see docs)
-EPHEMERAL_RANGE = (32768, 60999)                     # Linux default range for client ports
+EPHEMERAL_RANGE = (32768, 60999)  # Linux default range for client ports
 PREFIX_LENGTHS = {"L1": (16, 32), "L2": (24, 48), "L3": (24, 64)}  # (IPv4, IPv6) per level
 
 
@@ -52,18 +52,33 @@ PREFIX_LENGTHS = {"L1": (16, 32), "L2": (24, 48), "L3": (24, 64)}  # (IPv4, IPv6
 # Command line
 # =============================================================================
 
+
 def parse_args():
     """Read the options from the command line; every option has a default."""
     parser = argparse.ArgumentParser(
-        description="Build flows_prepared.parquet from the raw flows.parquet.")
-    parser.add_argument("--input", type=Path, default=paths.DATA_DIR / "flows.parquet",
-                        help="raw flows (default: data/student_dataset/flows.parquet)")
-    parser.add_argument("--splits", type=Path, default=paths.DATA_DIR / "splits.json",
-                        help="split boundaries (default: data/student_dataset/splits.json)")
-    parser.add_argument("--output", type=Path, default=paths.PREPARED,
-                        help="output file (default: data/student_dataset/flows_prepared.parquet)")
-    parser.add_argument("--overwrite", action="store_true",
-                        help="replace the output file if it already exists")
+        description="Build flows_prepared.parquet from the raw flows.parquet."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=paths.DATA_DIR / "flows.parquet",
+        help="raw flows (default: data/student_dataset/flows.parquet)",
+    )
+    parser.add_argument(
+        "--splits",
+        type=Path,
+        default=paths.DATA_DIR / "splits.json",
+        help="split boundaries (default: data/student_dataset/splits.json)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=paths.PREPARED,
+        help="output file (default: data/student_dataset/flows_prepared.parquet)",
+    )
+    parser.add_argument(
+        "--overwrite", action="store_true", help="replace the output file if it already exists"
+    )
     parser.add_argument("--threads", type=int, default=8, help="DuckDB threads (default 8)")
     parser.add_argument("--memory", default="8GB", help="DuckDB memory limit (default 8GB)")
     return parser.parse_args()
@@ -73,6 +88,7 @@ def parse_args():
 # Steps
 # =============================================================================
 
+
 def register_clean(con, input_file, splits_file):
     """Step 1. View `flows_clean`: valid RTTs only, with t_start and split."""
     with open(splits_file) as f:
@@ -80,7 +96,9 @@ def register_clean(con, input_file, splits_file):
     train_end = splits["train_end_inclusive"]
     val_end = splits["validation_end_inclusive"]
 
-    con.execute(f"CREATE OR REPLACE VIEW flows AS SELECT * FROM read_parquet('{input_file.as_posix()}')")
+    con.execute(
+        f"CREATE OR REPLACE VIEW flows AS SELECT * FROM read_parquet('{input_file.as_posix()}')"
+    )
     con.execute(f"""
         CREATE OR REPLACE VIEW flows_clean AS
         SELECT
@@ -95,7 +113,9 @@ def register_clean(con, input_file, splits_file):
         WHERE start_rtt > 0 AND end_rtt > 0
     """)
     n_raw = con.execute("SELECT COUNT(*) FROM flows").fetchone()[0]
-    counts = con.execute("SELECT split, COUNT(*) AS n FROM flows_clean GROUP BY split ORDER BY split").df()
+    counts = con.execute(
+        "SELECT split, COUNT(*) AS n FROM flows_clean GROUP BY split ORDER BY split"
+    ).df()
     print(f"Raw flows: {n_raw:,} | kept: {int(counts['n'].sum()):,}")
     print(counts.to_string(index=False))
 
@@ -106,7 +126,7 @@ def prefixes(ip_string):
         ip = ipaddress.ip_address(ip_string)
     except ValueError:
         return {"version": None, **{level: None for level in PREFIX_LENGTHS}}
-    if ip.version == 6 and ip.ipv4_mapped is not None:      # ::ffff:a.b.c.d is an IPv4 address
+    if ip.version == 6 and ip.ipv4_mapped is not None:  # ::ffff:a.b.c.d is an IPv4 address
         ip = ip.ipv4_mapped
     out = {"version": ip.version}
     for level, (len4, len6) in PREFIX_LENGTHS.items():
@@ -152,7 +172,7 @@ def fit_service_ports(con):
     print(f"Candidate ports: {len(candidates)} | named service ports: {len(named)}")
 
     # SQL pieces: "x IN (443, 1094, ...)" and "x BETWEEN 20000 AND 24999 OR ..."
-    named_sql = ", ".join(map(str, named)) if named else "NULL"   # IN (NULL) is never true
+    named_sql = ", ".join(map(str, named)) if named else "NULL"  # IN (NULL) is never true
     ranges_sql = " OR ".join(f"x BETWEEN {low} AND {high}" for low, high in SERVICE_PORT_RANGES)
     eph_low, eph_high = EPHEMERAL_RANGE
 
@@ -163,7 +183,8 @@ def fit_service_ports(con):
     """)
     # service_port_cat(p): category of the server port (named ports keep their number)
     range_cases = "\n".join(
-        f"WHEN p BETWEEN {low} AND {high} THEN 'RANGE_{low}'" for low, high in SERVICE_PORT_RANGES)
+        f"WHEN p BETWEEN {low} AND {high} THEN 'RANGE_{low}'" for low, high in SERVICE_PORT_RANGES
+    )
     con.execute(f"""
         CREATE OR REPLACE MACRO service_port_cat(p) AS
             CASE
@@ -192,8 +213,12 @@ def register_prepared_view(con):
     """Step 4. View `flows_prepared`: orientation, server/client columns, port categories."""
     canonical = []
     for col in ["site", "asn", "L1", "L2", "L3"]:
-        canonical.append(f"CASE WHEN orientation = 'C2S' THEN dst_{col} ELSE src_{col} END AS server_{col}")
-        canonical.append(f"CASE WHEN orientation = 'C2S' THEN src_{col} ELSE dst_{col} END AS client_{col}")
+        canonical.append(
+            f"CASE WHEN orientation = 'C2S' THEN dst_{col} ELSE src_{col} END AS server_{col}"
+        )
+        canonical.append(
+            f"CASE WHEN orientation = 'C2S' THEN src_{col} ELSE dst_{col} END AS client_{col}"
+        )
     canonical_sql = ",\n            ".join(canonical)
     eph_low = EPHEMERAL_RANGE[0]
 
@@ -261,9 +286,13 @@ def register_prepared_view(con):
 def sanity_checks(con, output):
     """Quick checks on the written file (same as the last cell of the notebook)."""
     con.execute(f"CREATE OR REPLACE VIEW prep AS SELECT * FROM read_parquet('{output.as_posix()}')")
-    print(con.execute("SELECT split, COUNT(*) AS n FROM prep GROUP BY split ORDER BY split").df()
-          .to_string(index=False))
-    print(con.execute("""
+    print(
+        con.execute("SELECT split, COUNT(*) AS n FROM prep GROUP BY split ORDER BY split")
+        .df()
+        .to_string(index=False)
+    )
+    print(
+        con.execute("""
         SELECT
             SUM(CASE WHEN orientation = 'C2S' AND (server_L2 <> dst_L2 OR client_L2 <> src_L2) THEN 1 ELSE 0 END)
           + SUM(CASE WHEN orientation = 'S2C' AND (server_L2 <> src_L2 OR client_L2 <> dst_L2) THEN 1 ELSE 0 END)
@@ -273,7 +302,10 @@ def sanity_checks(con, output):
             SUM(CASE WHEN an_duration_s < 0 THEN 1 ELSE 0 END)                  AS negative_durations
         FROM prep
         WHERE split = 'train'
-    """).df().to_string(index=False))
+    """)
+        .df()
+        .to_string(index=False)
+    )
     n_cols = len(con.execute("DESCRIBE prep").df())
     print(f"Columns: {n_cols} | size: {output.stat().st_size / 1e9:.2f} GB")
 
@@ -281,6 +313,7 @@ def sanity_checks(con, output):
 # =============================================================================
 # Main
 # =============================================================================
+
 
 def main():
     args = parse_args()
@@ -308,21 +341,27 @@ def main():
     print("\n[4/4] Writing flows_prepared")
     register_prepared_view(con)
     t0 = time.time()
-    con.execute(f"COPY (SELECT * FROM flows_prepared) TO '{args.output.as_posix()}' "
-                "(FORMAT PARQUET, COMPRESSION ZSTD)")
+    con.execute(
+        f"COPY (SELECT * FROM flows_prepared) TO '{args.output.as_posix()}' "
+        "(FORMAT PARQUET, COMPRESSION ZSTD)"
+    )
     print(f"Written {args.output.name} in {time.time() - t0:.0f} s")
 
     # the choices fitted on train, saved next to the output (same keys as configs/preparation_config.json)
     config_file = args.output.parent / "preparation_config.json"
     with open(config_file, "w") as f:
-        json.dump({
-            "_note": "Choices fitted on the training split only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
-            "N_threshold": N_THRESHOLD,
-            "named_service_ports": named,
-            "service_port_ranges": [list(r) for r in SERVICE_PORT_RANGES],
-            "linux_ephemeral_range": list(EPHEMERAL_RANGE),
-            "prefix_lengths": {k: list(v) for k, v in PREFIX_LENGTHS.items()},
-        }, f, indent=2)
+        json.dump(
+            {
+                "_note": "Choices fitted on the training split only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
+                "N_threshold": N_THRESHOLD,
+                "named_service_ports": named,
+                "service_port_ranges": [list(r) for r in SERVICE_PORT_RANGES],
+                "linux_ephemeral_range": list(EPHEMERAL_RANGE),
+                "prefix_lengths": {k: list(v) for k, v in PREFIX_LENGTHS.items()},
+            },
+            f,
+            indent=2,
+        )
     print(f"Written {config_file.name}")
 
     print("\nChecks")

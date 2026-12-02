@@ -16,7 +16,9 @@ def main():
     cfg = config.load(config.config_path_from_argv(USAGE))
     tuning = cfg.get("tuning", {})
     if not tuning:
-        raise SystemExit('Nothing to tune: add a "tuning" block to the config (see configs/default.json).')
+        raise SystemExit(
+            'Nothing to tune: add a "tuning" block to the config (see configs/default.json).'
+        )
 
     out_dir = paths.TUNING_DIR / cfg["name"]
     out_dir.mkdir(parents=True, exist_ok=True)

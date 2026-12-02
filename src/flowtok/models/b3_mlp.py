@@ -38,16 +38,16 @@ from flowtok import data, evaluation
 from flowtok.models import b2_linear  # load, rtt_transform, apply_rtt (same log transform as B2)
 
 DEFAULTS = {
-    "d": 8,                  # embedding dimension
-    "hidden": [256],         # widths of the hidden layers
-    "shared_tables": True,   # one table per vocabulary (site and L2 prefix shared by server and client)
-    "lin_rtt": True,         # add start_rtt / s_lin next to the standardized log
-    "lin_quantile": 0.99,    # s_lin = this quantile of start_rtt on train_enc
-    "init": "he",            # "he" (Kaiming normal) or "default" (PyTorch default) for the hidden layers
-    "lr": 3e-3,              # initial learning rate of Adam, decayed to ~0 with a cosine schedule
+    "d": 8,  # embedding dimension
+    "hidden": [256],  # widths of the hidden layers
+    "shared_tables": True,  # one table per vocabulary (site and L2 prefix shared by server and client)
+    "lin_rtt": True,  # add start_rtt / s_lin next to the standardized log
+    "lin_quantile": 0.99,  # s_lin = this quantile of start_rtt on train_enc
+    "init": "he",  # "he" (Kaiming normal) or "default" (PyTorch default) for the hidden layers
+    "lr": 3e-3,  # initial learning rate of Adam, decayed to ~0 with a cosine schedule
     "epochs": 25,
     "batch": 4096,
-    "clip": True,            # prediction >= -start_rtt
+    "clip": True,  # prediction >= -start_rtt
     "seed": 0,
 }
 
@@ -60,6 +60,7 @@ def device():
 # =============================================================================
 # Model
 # =============================================================================
+
 
 def table_names(meta, shared):
     """Name of the embedding table used by each id_* column, in the order of meta["id_columns"].
@@ -79,7 +80,7 @@ def table_names(meta, shared):
 class MLP(nn.Module):
     def __init__(self, n_codes, d, hidden, initial_output, table_names, n_num, init="he"):
         super().__init__()
-        size = dict(zip(table_names, n_codes, strict=True))    # shared columns have the same size
+        size = dict(zip(table_names, n_codes, strict=True))  # shared columns have the same size
         self.table_names = list(table_names)
         self.emb = nn.ModuleDict({k: nn.Embedding(size[k], d) for k in dict.fromkeys(table_names)})
 
@@ -88,13 +89,13 @@ class MLP(nn.Module):
             layers += [nn.Linear(width_in, width), nn.ReLU()]
             width_in = width
         self.body = nn.Sequential(*layers)
-        if init == "he":                                        # N(0, 2 / n_in), bias at zero
+        if init == "he":  # N(0, 2 / n_in), bias at zero
             for layer in self.body:
                 if isinstance(layer, nn.Linear):
                     nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")
                     nn.init.zeros_(layer.bias)
 
-        self.out = nn.Linear(width_in, 1)                       # starts as B0: weights 0, bias = median
+        self.out = nn.Linear(width_in, 1)  # starts as B0: weights 0, bias = median
         nn.init.zeros_(self.out.weight)
         nn.init.constant_(self.out.bias, initial_output)
 
@@ -117,6 +118,7 @@ def numeric_inputs(rtt, mu, sigma, s_lin):
 # Training and prediction
 # =============================================================================
 
+
 @torch.no_grad()
 def predict(model, X, x, block=500_000):
     """Predictions in blocks (validation has 10 M rows); numpy in, numpy out."""
@@ -124,8 +126,8 @@ def predict(model, X, x, block=500_000):
     dev = next(model.parameters()).device
     out = []
     for i in range(0, len(X), block):
-        Xb = torch.from_numpy(X[i:i + block]).long().to(dev)
-        xb = torch.from_numpy(x[i:i + block]).to(dev)
+        Xb = torch.from_numpy(X[i : i + block]).long().to(dev)
+        xb = torch.from_numpy(x[i : i + block]).to(dev)
         out.append(model(Xb, xb).cpu())
     return torch.cat(out).numpy()
 
@@ -133,14 +135,21 @@ def predict(model, X, x, block=500_000):
 def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
     """Train for exactly cfg["epochs"] epochs (Adam, L1 loss, cosine schedule); return the last model."""
     dev = device()
-    torch.manual_seed(int(cfg["seed"]))                         # initial weights and batch order
-    model = MLP(n_codes, int(cfg["d"]), list(cfg["hidden"]), initial_output, names,
-                n_num=x.shape[1], init=cfg["init"]).to(dev)
+    torch.manual_seed(int(cfg["seed"]))  # initial weights and batch order
+    model = MLP(
+        n_codes,
+        int(cfg["d"]),
+        list(cfg["hidden"]),
+        initial_output,
+        names,
+        n_num=x.shape[1],
+        init=cfg["init"],
+    ).to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     epochs = int(cfg["epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
-    Xt = torch.from_numpy(X).long().to(dev)                     # the whole training set, once
+    Xt = torch.from_numpy(X).long().to(dev)  # the whole training set, once
     xt = torch.from_numpy(x).to(dev)
     yt = torch.from_numpy(y).to(dev)
     n, batch = len(yt), int(cfg["batch"])
@@ -149,10 +158,10 @@ def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
         t0 = time.time()
         lr_now = opt.param_groups[0]["lr"]
         model.train()
-        order = torch.randperm(n).to(dev)                       # drawn on the CPU: same order on CPU and GPU
+        order = torch.randperm(n).to(dev)  # drawn on the CPU: same order on CPU and GPU
         total = 0.0
         for i in range(0, n, batch):
-            idx = order[i:i + batch]
+            idx = order[i : i + batch]
             loss = (model(Xt[idx], xt[idx]) - yt[idx]).abs().mean()
             opt.zero_grad()
             loss.backward()
@@ -160,14 +169,18 @@ def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
             total += loss.item() * len(idx)
         scheduler.step()
         if epoch % print_every == 0 or epoch == epochs:
-            print(f"    epoch {epoch:2d} | lr = {lr_now:.1e} | train_mae (running) = {total / n:.4f} "
-                  f"| {time.time() - t0:.1f} s", flush=True)
+            print(
+                f"    epoch {epoch:2d} | lr = {lr_now:.1e} | train_mae (running) = {total / n:.4f} "
+                f"| {time.time() - t0:.1f} s",
+                flush=True,
+            )
     return model
 
 
 # =============================================================================
 # Final model (used by run_baselines)
 # =============================================================================
+
 
 def run(con, cfg, split, model_dir):
     cfg = {**DEFAULTS, **cfg}
@@ -190,10 +203,13 @@ def run(con, cfg, split, model_dir):
     y_tt = np.concatenate([y_tr, y_tu])
     x_ev = numeric_inputs(rtt_ev, mu, sigma, s_lin)
 
-    initial = float(np.median(y_tt))                            # untrained model = B0
+    initial = float(np.median(y_tt))  # untrained model = B0
 
-    print(f"  training for {int(cfg['epochs'])} epochs on {len(y_tt):,} flows "
-          f"(device: {device()}, seed {cfg['seed']}) ...", flush=True)
+    print(
+        f"  training for {int(cfg['epochs'])} epochs on {len(y_tt):,} flows "
+        f"(device: {device()}, seed {cfg['seed']}) ...",
+        flush=True,
+    )
     t0 = time.time()
     model = fit(X_tt, x_tt, y_tt, n_codes, names, cfg, initial)
     train_time = time.time() - t0
@@ -202,13 +218,23 @@ def run(con, cfg, split, model_dir):
     pred = predict(model, X_ev, x_ev)
     n_clipped = int((pred < -rtt_ev).sum())
     if cfg["clip"]:
-        pred = np.maximum(pred, -rtt_ev)                        # end_rtt >= 0
+        pred = np.maximum(pred, -rtt_ev)  # end_rtt >= 0
     table = evaluation.register_numpy_predictions(con, split, row_ev, pred, "pred_b3")
 
     model_dir.mkdir(parents=True, exist_ok=True)
-    torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
-                "n_codes": n_codes, "table_names": names, "mu": mu, "sigma": sigma, "s_lin": s_lin,
-                "id_columns": meta["id_columns"], "cfg": cfg}, model_dir / "b3.pt")
+    torch.save(
+        {
+            "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
+            "n_codes": n_codes,
+            "table_names": names,
+            "mu": mu,
+            "sigma": sigma,
+            "s_lin": s_lin,
+            "id_columns": meta["id_columns"],
+            "cfg": cfg,
+        },
+        model_dir / "b3.pt",
+    )
 
     info = {
         "model": "B3 MLP (L1)",

@@ -21,9 +21,9 @@ DEFAULTS = {"identifier": "L2", "orientation": "server_client", "min_flows": 100
 
 # SQL expressions of the two keys of a pair; {p} = table prefix, {x} = identifier column suffix
 ORIENTATIONS = {
-    "unordered":     ("LEAST({p}server_{x}, {p}client_{x})", "GREATEST({p}server_{x}, {p}client_{x})"),
+    "unordered": ("LEAST({p}server_{x}, {p}client_{x})", "GREATEST({p}server_{x}, {p}client_{x})"),
     "server_client": ("{p}server_{x}", "{p}client_{x}"),
-    "src_dst":       ("{p}src_{x}",    "{p}dst_{x}"),
+    "src_dst": ("{p}src_{x}", "{p}dst_{x}"),
 }
 
 
@@ -43,8 +43,9 @@ def run(con, cfg, split, model_dir):
 
     # --- Training: medians on the full training split ---
     t0 = time.time()
-    global_median = float(con.execute(
-        "SELECT MEDIAN(delta_rtt) FROM fp WHERE split = 'train'").fetchone()[0])
+    global_median = float(
+        con.execute("SELECT MEDIAN(delta_rtt) FROM fp WHERE split = 'train'").fetchone()[0]
+    )
     for level, x in [(1, ident), (2, "asn")]:
         k1, k2 = keys(orient, x)
         con.execute(f"""
@@ -86,7 +87,9 @@ def run(con, cfg, split, model_dir):
         out = (model_dir / f"b1_level{level}.parquet").as_posix()
         con.execute(f"COPY b1_level{level} TO '{out}' (FORMAT parquet)")
 
-    n_medians = sum(con.execute(f"SELECT COUNT(*) FROM b1_level{level}").fetchone()[0] for level in (1, 2))
+    n_medians = sum(
+        con.execute(f"SELECT COUNT(*) FROM b1_level{level}").fetchone()[0] for level in (1, 2)
+    )
     info = {
         "model": f"B1 median per {ident} pair ({orient})",
         "n_params": int(n_medians) + 1,

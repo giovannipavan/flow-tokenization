@@ -13,7 +13,9 @@ DEFAULTS = {}
 
 def train_median(con):
     """Median of delta_rtt over the full training split (46.7 M flows)."""
-    return float(con.execute("SELECT MEDIAN(delta_rtt) FROM fp WHERE split = 'train'").fetchone()[0])
+    return float(
+        con.execute("SELECT MEDIAN(delta_rtt) FROM fp WHERE split = 'train'").fetchone()[0]
+    )
 
 
 def run(con, cfg, split, model_dir):
