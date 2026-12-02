@@ -6,8 +6,43 @@ build-backend = "setuptools.build_meta"
 name = "flowtok"
 version = "0.1.0"
 description = "Network flow tokenization: data preparation, baselines and evaluation"
-requires-python = ">=3.10"
-# Dependencies are listed in requirements.txt (pip install -r requirements.txt).
+requires-python = ">=3.11"
+# Direct dependencies. Add each package only when the code starts using it.
+dependencies = [
+    # Reading the parquet dataset (lazy SQL over the file, no full load in RAM).
+    "duckdb>=1.0",
+    # Parquet engine; >=26 is required because flows.parquet was written by Arrow 26.
+    "pyarrow>=26.0",
+    "numpy>=1.26",
+    "pandas>=2.0",        # DuckDB returns query results as DataFrames
+    # Models
+    "torch>=2.2",         # B2 linear model, B3 MLP, later the token models
+    "lightgbm>=4.0",      # B4 gradient boosting
+    # Plots
+    "matplotlib>=3.7",
+]
+
+# Tools needed only to develop the code (installed by `uv sync`, not by the package itself).
+[dependency-groups]
+dev = [
+    "pytest>=8",          # tests in tests/
+    "ruff>=0.8",          # linter and formatter
+    "pre-commit>=4",      # runs ruff at every commit
+    "jupyter",            # notebooks in scratch/
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["scratch"]   # personal notebooks are not checked
+
+[tool.ruff.lint]
+# E/F: errors and pyflakes (undefined names, unused imports/variables)
+# I: import order   B: common bugs   UP: modern Python syntax
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]              # line length is left to the formatter (long SQL strings are fine)

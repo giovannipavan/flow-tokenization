@@ -1,0 +1,21 @@
+# Checks run automatically at every `git commit` (install once with: uv run pre-commit install).
+# Generated results and personal notebooks are not checked.
+exclude: ^(results|scratch)/
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check        # linter, fixes what it can
+        args: [--fix]
+      - id: ruff-format       # formatter
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files   # blocks files > 1 MB (e.g. a parquet or a .pt by mistake)
+        args: [--maxkb=1000]
+        exclude: \.(pptx|pdf)$        # presentations and the report are allowed
+      - id: check-yaml                # YAML configs must be valid
+      - id: end-of-file-fixer
+      - id: trailing-whitespace

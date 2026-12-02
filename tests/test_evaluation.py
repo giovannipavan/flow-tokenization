@@ -61,6 +61,7 @@ def make_predictions(con, rows, name="pred"):
 
 # ---------------------------------------------------------------- check_predictions
 
+
 def test_one_prediction_per_flow_passes(con):
     """Exactly one finite prediction per flow: no error."""
     evaluation.check_predictions(con, make_predictions(con, [A, B]), "val")
@@ -69,11 +70,11 @@ def test_one_prediction_per_flow_passes(con):
 @pytest.mark.parametrize(
     "rows",
     [
-        pytest.param([A], id="missing"),                          # B has no prediction
-        pytest.param([A, B, C], id="extra"),                      # C is not in the split
-        pytest.param([A, A, B], id="duplicate"),                  # A would be counted twice
-        pytest.param([A, A], id="duplicate_and_missing"),         # right row count, wrong flows
-        pytest.param([A, (2, 200, float("nan"))], id="nan"),      # non-finite prediction
+        pytest.param([A], id="missing"),  # B has no prediction
+        pytest.param([A, B, C], id="extra"),  # C is not in the split
+        pytest.param([A, A, B], id="duplicate"),  # A would be counted twice
+        pytest.param([A, A], id="duplicate_and_missing"),  # right row count, wrong flows
+        pytest.param([A, (2, 200, float("nan"))], id="nan"),  # non-finite prediction
     ],
 )
 def test_invalid_predictions_are_rejected(con, rows):
@@ -83,6 +84,7 @@ def test_invalid_predictions_are_rejected(con, rows):
 
 
 # ---------------------------------------------------------------- metrics  (NEW)
+
 
 def overall_metrics(con, rows, thresholds):
     """Run `evaluate` on the given prediction rows and return the 'overall' row."""
@@ -95,9 +97,9 @@ def test_metrics_small_example(con):
     m = overall_metrics(con, [A, B], thresholds=[-100.0, 100.0])
     assert m["n"] == 2
     assert m["mae"] == pytest.approx(1.5)
-    assert m["rmse"] == pytest.approx(math.sqrt(2.5))         # about 1.5811
+    assert m["rmse"] == pytest.approx(math.sqrt(2.5))  # about 1.5811
     assert m["rmse_robust"] == pytest.approx(math.sqrt(2.5))  # both flows inside the thresholds
-    assert m["p90_abs"] == pytest.approx(1.9)                 # linear interpolation between 1 and 2
+    assert m["p90_abs"] == pytest.approx(1.9)  # linear interpolation between 1 and 2
     assert m["p99_abs"] == pytest.approx(1.99)
 
 
@@ -105,4 +107,4 @@ def test_robust_rmse_excludes_targets_outside_thresholds(con):
     """With thresholds [0, 3] flow B (target 5) is excluded: only A (error 1) remains."""
     m = overall_metrics(con, [A, B], thresholds=[0.0, 3.0])
     assert m["rmse_robust"] == pytest.approx(1.0)
-    assert m["mae"] == pytest.approx(1.5)                     # the other metrics use all flows
+    assert m["mae"] == pytest.approx(1.5)  # the other metrics use all flows

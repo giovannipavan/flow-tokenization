@@ -125,10 +125,11 @@ Loading with DuckDB (run from the data directory, set `TimeZone` to UTC):
 
 ```python
 import json, duckdb
+
 con = duckdb.connect()
 con.execute("SET TimeZone = 'UTC'")
 con.execute("CREATE VIEW flows AS SELECT * FROM read_parquet('flows.parquet')")
-splits = json.load(open('splits.json'))
+splits = json.load(open("splits.json"))
 ```
 
 ## Environment

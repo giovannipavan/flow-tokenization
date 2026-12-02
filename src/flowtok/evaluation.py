@@ -19,11 +19,11 @@ from flowtok import data
 
 # subgroup name -> SQL condition on the columns of the encoded set
 SUBGROUPS = {
-    "overall":               "TRUE",
-    "FNAL":                  "server_site = 'USCMS-FNAL-WC1' OR client_site = 'USCMS-FNAL-WC1'",
-    "missing site":          "server_site = 'MISSING' OR client_site = 'MISSING'",
+    "overall": "TRUE",
+    "FNAL": "server_site = 'USCMS-FNAL-WC1' OR client_site = 'USCMS-FNAL-WC1'",
+    "missing site": "server_site = 'MISSING' OR client_site = 'MISSING'",
     "ambiguous orientation": "orientation_ambiguous",
-    "flow > 1 min":          "an_duration_s > 60",
+    "flow > 1 min": "an_duration_s > 60",
 }
 
 METRICS = ["mae", "rmse", "rmse_robust", "p90_abs", "p99_abs"]
@@ -51,7 +51,8 @@ def check_predictions(con, pred_table, split):
     duplicate cannot hide behind a join (a duplicated key would be counted twice in
     `evaluate`).
     """
-    counts = con.execute(f"""
+    counts = (
+        con.execute(f"""
         SELECT
             (SELECT COUNT(*) FROM {split}_enc)  AS n_flows,
             (SELECT COUNT(*) FROM {pred_table}) AS n_rows,
@@ -65,7 +66,10 @@ def check_predictions(con, pred_table, split):
                  USING (flow_id, t_start))      AS n_extra,
             (SELECT COUNT(*) FROM {pred_table}
                  WHERE pred IS NULL OR NOT isfinite(pred)) AS n_non_finite
-    """).df().iloc[0]
+    """)
+        .df()
+        .iloc[0]
+    )
 
     problems = ["n_duplicated_keys", "n_missing", "n_extra", "n_non_finite"]
     if any(counts[p] > 0 for p in problems):

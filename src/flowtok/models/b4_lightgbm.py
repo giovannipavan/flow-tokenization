@@ -47,14 +47,20 @@ def features(meta):
 
 def dataset(df, meta, reference=None):
     cat, feat = features(meta)
-    return lgb.Dataset(df[feat], label=df[meta["target"]].to_numpy(), categorical_feature=cat,
-                       reference=reference, params={"feature_pre_filter": False},
-                       free_raw_data=False)
+    return lgb.Dataset(
+        df[feat],
+        label=df[meta["target"]].to_numpy(),
+        categorical_feature=cat,
+        reference=reference,
+        params={"feature_pre_filter": False},
+        free_raw_data=False,
+    )
 
 
 # =============================================================================
 # Final model (used by run_baselines)
 # =============================================================================
+
 
 def run(con, cfg, split, model_dir):
     cfg = {**DEFAULTS, **cfg}
@@ -62,8 +68,10 @@ def run(con, cfg, split, model_dir):
     _, feat = features(meta)
 
     print("  loading train_enc + tune_enc ...", flush=True)
-    train = pd.concat([data.load_encoded("train_enc", meta), data.load_encoded("tune_enc", meta)],
-                      ignore_index=True)
+    train = pd.concat(
+        [data.load_encoded("train_enc", meta), data.load_encoded("tune_enc", meta)],
+        ignore_index=True,
+    )
     print(f"  training {int(cfg['n_trees'])} trees on {len(train):,} flows ...", flush=True)
     t0 = time.time()
     model = lgb.train(lgb_params(cfg), dataset(train, meta), num_boost_round=int(cfg["n_trees"]))
@@ -74,17 +82,21 @@ def run(con, cfg, split, model_dir):
     print(f"  trained in {train_time:.0f} s; predicting on {split}_enc ...", flush=True)
     ev = data.load_encoded(f"{split}_enc", meta)
     pred = model.predict(ev[feat])
-    table = evaluation.register_numpy_predictions(con, split, ev["row_id"].to_numpy(), pred, "pred_b4")
+    table = evaluation.register_numpy_predictions(
+        con, split, ev["row_id"].to_numpy(), pred, "pred_b4"
+    )
 
     model_dir.mkdir(parents=True, exist_ok=True)
     model.save_model(str(model_dir / "b4.txt"))
 
-    importance = pd.DataFrame({
-        "feature": model.feature_name(),
-        "gain":    model.feature_importance(importance_type="gain"),
-        "split":   model.feature_importance(importance_type="split"),
-    })
-    importance["gain_pct"]  = (100 * importance["gain"]  / importance["gain"].sum()).round(1)
+    importance = pd.DataFrame(
+        {
+            "feature": model.feature_name(),
+            "gain": model.feature_importance(importance_type="gain"),
+            "split": model.feature_importance(importance_type="split"),
+        }
+    )
+    importance["gain_pct"] = (100 * importance["gain"] / importance["gain"].sum()).round(1)
     importance["split_pct"] = (100 * importance["split"] / importance["split"].sum()).round(1)
     importance = importance.sort_values("gain", ascending=False).reset_index(drop=True)
 
@@ -103,6 +115,7 @@ def run(con, cfg, split, model_dir):
 # =============================================================================
 # Hyperparameter search (used by tune)
 # =============================================================================
+
 
 def tune(cfg, tuning):
     """Grid search: every combination of the values in tuning["grid"] (the other parameters
@@ -124,15 +137,22 @@ def tune(cfg, tuning):
     names = list(tuning["grid"])
     rows = []
     for values in product(*tuning["grid"].values()):
-        setting = dict(zip(names, values))
+        setting = dict(zip(names, values, strict=True))
         t0 = time.time()
-        model = lgb.train(lgb_params({**cfg, **setting}), d_train,
-                          num_boost_round=int(tuning["max_trees"]),
-                          valid_sets=[d_tune], valid_names=["tune"],
-                          callbacks=[lgb.early_stopping(int(tuning["early_stopping"]), verbose=False)])
-        row = {**setting, "best_trees": model.best_iteration,
-               "tune_mae": round(model.best_score["tune"]["l1"], 4),
-               "seconds": round(time.time() - t0)}
+        model = lgb.train(
+            lgb_params({**cfg, **setting}),
+            d_train,
+            num_boost_round=int(tuning["max_trees"]),
+            valid_sets=[d_tune],
+            valid_names=["tune"],
+            callbacks=[lgb.early_stopping(int(tuning["early_stopping"]), verbose=False)],
+        )
+        row = {
+            **setting,
+            "best_trees": model.best_iteration,
+            "tune_mae": round(model.best_score["tune"]["l1"], 4),
+            "seconds": round(time.time() - t0),
+        }
         print(f"    {row}")
         rows.append(row)
     return pd.DataFrame(rows).sort_values("tune_mae").reset_index(drop=True)

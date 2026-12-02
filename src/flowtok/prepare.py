@@ -31,17 +31,16 @@ import pandas as pd
 
 from flowtok import db, paths
 
-
 # =============================================================================
 # Parameters
 # =============================================================================
 
-N_MIN   = 1000          # minimum number of training flows for a value to get its own code
-N_TRAIN = 3_000_000     # target size of train_enc
-N_TUNE  = 1_000_000     # target size of tune_enc
-TUNE_FRACTION = 0.9     # the tune set starts after the first 90 % of training flows (in time order)
+N_MIN = 1000  # minimum number of training flows for a value to get its own code
+N_TRAIN = 3_000_000  # target size of train_enc
+N_TUNE = 1_000_000  # target size of tune_enc
+TUNE_FRACTION = 0.9  # the tune set starts after the first 90 % of training flows (in time order)
 
-ENCODE_TEST = False     # True only at the end of the project, to evaluate on the test split
+ENCODE_TEST = False  # True only at the end of the project, to evaluate on the test split
 
 # Robust RMSE: only flows with delta_rtt between these quantiles of the training split
 ROBUST_QUANTILES = (0.0005, 0.9995)
@@ -55,21 +54,21 @@ HASH = "hash(f.flow_id || CAST(f.t_start AS VARCHAR)) % 100000"
 
 # vocabulary -> columns that use it (sites and L2 prefixes: vocabulary shared by server and client)
 VOCAB_COLUMNS = {
-    "ip_version":            ["ip_version"],
-    "experiment":            ["experiment"],
-    "exp_act":               ["exp_act"],
-    "application":           ["application"],
-    "hostname":              ["hostname"],
-    "site":                  ["server_site", "client_site"],
-    "L2":                    ["server_L2", "client_L2"],
-    "service_port":          ["service_port"],
-    "client_port_band":      ["client_port_band"],
-    "orientation":           ["orientation"],
+    "ip_version": ["ip_version"],
+    "experiment": ["experiment"],
+    "exp_act": ["exp_act"],
+    "application": ["application"],
+    "hostname": ["hostname"],
+    "site": ["server_site", "client_site"],
+    "L2": ["server_L2", "client_L2"],
+    "service_port": ["service_port"],
+    "client_port_band": ["client_port_band"],
+    "orientation": ["orientation"],
     "orientation_ambiguous": ["orientation_ambiguous"],
 }
 CAT_FEATURES = [c for columns in VOCAB_COLUMNS.values() for c in columns]
 NUM_FEATURES = ["start_rtt"]
-TARGET       = "delta_rtt"
+TARGET = "delta_rtt"
 
 # raw columns kept ONLY for the subgroup evaluation: they are NOT model inputs
 EVAL_COLUMNS = ["server_site", "client_site", "orientation_ambiguous", "an_duration_s"]
@@ -79,12 +78,13 @@ EVAL_COLUMNS = ["server_site", "client_site", "orientation_ambiguous", "an_durat
 # =============================================================================
 
 PREPARED = paths.PREPARED
-ENC_DIR  = paths.ENC_DIR
+ENC_DIR = paths.ENC_DIR
 
 
 # =============================================================================
 # Steps
 # =============================================================================
+
 
 def check_nulls(con):
     """No NULL in the columns used (a NULL would never find its row in the value map)."""
@@ -102,8 +102,9 @@ def build_vocabularies(con):
     """For each vocabulary: values with >= N_MIN training flows -> codes from 4, by frequency."""
     vocab, seen = {}, {}
     for name, columns in VOCAB_COLUMNS.items():
-        parts = [f"SELECT CAST({c} AS VARCHAR) AS value FROM fp WHERE split = 'train'"
-                 for c in columns]
+        parts = [
+            f"SELECT CAST({c} AS VARCHAR) AS value FROM fp WHERE split = 'train'" for c in columns
+        ]
         counts = con.execute(f"""
             SELECT value, COUNT(*) AS n
             FROM ({" UNION ALL ".join(parts)})
@@ -114,7 +115,9 @@ def build_vocabularies(con):
         frequent = counts.loc[(counts["n"] >= N_MIN) & (counts["value"] != "MISSING"), "value"]
         vocab[name] = {v: i + 4 for i, v in enumerate(frequent)}
         seen[name] = set(counts["value"])
-        print(f"  {name:22s} values in train: {len(counts):6d} | with >= {N_MIN} flows: {len(vocab[name]):5d}")
+        print(
+            f"  {name:22s} values in train: {len(counts):6d} | with >= {N_MIN} flows: {len(vocab[name]):5d}"
+        )
     return vocab, seen
 
 
@@ -143,8 +146,10 @@ def encoded_query(condition):
     pairs = [(n, c) for n, cols in VOCAB_COLUMNS.items() for c in cols]
     for k, (name, c) in enumerate(pairs):
         id_columns.append(f"CAST(COALESCE(m{k}.code, {UNK}) AS INTEGER) AS id_{c}")
-        joins.append(f"LEFT JOIN value_map AS m{k} "
-                     f"ON m{k}.vocab = '{name}' AND m{k}.value = CAST(f.{c} AS VARCHAR)")
+        joins.append(
+            f"LEFT JOIN value_map AS m{k} "
+            f"ON m{k}.vocab = '{name}' AND m{k}.value = CAST(f.{c} AS VARCHAR)"
+        )
     raw = ", ".join(f"f.{c}" for c in EVAL_COLUMNS)
     return f"""
         SELECT ROW_NUMBER() OVER (ORDER BY f.t_start, f.flow_id) AS row_id,
@@ -171,25 +176,27 @@ def split_conditions(con):
     """).fetchone()
 
     threshold_train = round(N_TRAIN / n_first * 100_000)
-    threshold_tune  = round(N_TUNE  / n_last  * 100_000)
+    threshold_tune = round(N_TUNE / n_last * 100_000)
 
     conditions = {
         "train_enc": f"f.split = 'train' AND epoch(f.t_start) <  {tune_start} AND {HASH} < {threshold_train}",
-        "tune_enc":  f"f.split = 'train' AND epoch(f.t_start) >= {tune_start} AND {HASH} < {threshold_tune}",
-        "val_enc":   "f.split = 'val'",
+        "tune_enc": f"f.split = 'train' AND epoch(f.t_start) >= {tune_start} AND {HASH} < {threshold_tune}",
+        "val_enc": "f.split = 'val'",
     }
     if ENCODE_TEST:
         conditions["test_enc"] = "f.split = 'test'"
     info = {
-        "tune_start_epoch":     float(tune_start),
-        "tune_start_utc":       str(pd.to_datetime(tune_start, unit="s", utc=True)),
-        "n_train_first_90":     int(n_first),
-        "n_train_last_10":      int(n_last),
+        "tune_start_epoch": float(tune_start),
+        "tune_start_utc": str(pd.to_datetime(tune_start, unit="s", utc=True)),
+        "n_train_first_90": int(n_first),
+        "n_train_last_10": int(n_last),
         "hash_threshold_train": threshold_train,
-        "hash_threshold_tune":  threshold_tune,
+        "hash_threshold_tune": threshold_tune,
     }
-    print(f"  tune start: {info['tune_start_utc']} | hash thresholds: "
-          f"{threshold_train} / {threshold_tune} out of 100,000")
+    print(
+        f"  tune start: {info['tune_start_utc']} | hash thresholds: "
+        f"{threshold_train} / {threshold_tune} out of 100,000"
+    )
     return conditions, info
 
 
@@ -220,12 +227,15 @@ def quality_checks(con, vocab, set_names):
     tables = []
     for name in set_names:
         f = (ENC_DIR / f"{name}.parquet").as_posix()
-        parts = [f"""
+        parts = [
+            f"""
             SELECT '{name}' AS split, '{c}' AS column_name,
                    100 * AVG(CASE WHEN id_{c} = {MISSING} THEN 1 ELSE 0 END) AS pct_missing,
                    100 * AVG(CASE WHEN id_{c} = {RARE}    THEN 1 ELSE 0 END) AS pct_rare,
                    100 * AVG(CASE WHEN id_{c} = {UNK}     THEN 1 ELSE 0 END) AS pct_unk
-            FROM read_parquet('{f}')""" for c in CAT_FEATURES]
+            FROM read_parquet('{f}')"""
+            for c in CAT_FEATURES
+        ]
         tables.append(con.execute(" UNION ALL ".join(parts)).df())
     quality = pd.concat(tables, ignore_index=True)
 
@@ -245,6 +255,7 @@ def quality_checks(con, vocab, set_names):
 # =============================================================================
 # Main
 # =============================================================================
+
 
 def main():
     t_start = time.time()
@@ -285,12 +296,17 @@ def main():
 
     # --- Vocabularies and metadata as JSON ---
     with open(ENC_DIR / "vocabularies.json", "w", encoding="utf-8") as f:
-        json.dump({
-            "reserved": {"PAD": PAD, "MISSING": MISSING, "RARE": RARE, "UNK": UNK},
-            "N_MIN": N_MIN,
-            "columns": VOCAB_COLUMNS,
-            "vocabularies": vocab,
-        }, f, ensure_ascii=False, indent=2)
+        json.dump(
+            {
+                "reserved": {"PAD": PAD, "MISSING": MISSING, "RARE": RARE, "UNK": UNK},
+                "N_MIN": N_MIN,
+                "columns": VOCAB_COLUMNS,
+                "vocabularies": vocab,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
 
     meta = {
         "source": PREPARED.name,
@@ -302,7 +318,10 @@ def main():
         "eval_only_columns": EVAL_COLUMNS,
         # embedding table sizes: 4 reserved codes + frequent values
         "n_codes": {name: 4 + len(v) for name, v in vocab.items()},
-        "N_MIN": N_MIN, "N_TRAIN": N_TRAIN, "N_TUNE": N_TUNE, "TUNE_FRACTION": TUNE_FRACTION,
+        "N_MIN": N_MIN,
+        "N_TRAIN": N_TRAIN,
+        "N_TUNE": N_TUNE,
+        "TUNE_FRACTION": TUNE_FRACTION,
         "hash": HASH,
         **tune_info,
         "rows": {k: int(v) for k, v in rows.items()},
