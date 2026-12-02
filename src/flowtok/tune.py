@@ -7,13 +7,15 @@ LightGBM parameters) and writes one table per model in results/tuning/<name>/.
 The chosen values are then copied by hand into the config.
 """
 
-from flowtok import config, models, paths
+import argparse
 
-USAGE = "Usage: python -m flowtok.tune <config.json>   (e.g. configs/default.json)"
+from flowtok import config, models, paths
 
 
 def main():
-    cfg = config.load(config.config_path_from_argv(USAGE))
+    parser = argparse.ArgumentParser(description="Hyperparameter search on the tune set.")
+    parser.add_argument("config", help="path of the YAML config with a `tuning` block")
+    cfg = config.load(parser.parse_args().config)
     tuning = cfg.get("tuning", {})
     if not tuning:
         raise SystemExit(

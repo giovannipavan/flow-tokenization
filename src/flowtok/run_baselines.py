@@ -13,6 +13,7 @@ ship their own copy of OpenMP, and loading both in the same process can crash it
 does not stop the others.
 """
 
+import argparse
 import json
 import multiprocessing as mp
 import time
@@ -22,7 +23,35 @@ import pandas as pd
 
 from flowtok import config, data, db, evaluation, models, paths
 
-USAGE = "Usage: python -m flowtok.run_baselines <config.json>   (e.g. configs/default.json)"
+
+def parse_args(argv=None):
+    """Command-line arguments. `argv=None` means the real command line (used by the tests too)."""
+    parser = argparse.ArgumentParser(
+        description="Train, evaluate and save the models listed in a config.",
+    )
+    parser.add_argument("config", help="path of the YAML config, e.g. configs/quick.yaml")
+    seed = parser.add_mutually_exclusive_group()
+    seed.add_argument("--seed", type=int, help="seed for this run (overrides the config)")
+    seed.add_argument(
+        "--seed-index",
+        type=int,
+        help="use the i-th seed of the config list `seeds` (for job arrays: 0, 1, ...)",
+    )
+    parser.add_argument("--models", nargs="+", help="run only these models of the config")
+    return parser.parse_args(argv)
+
+
+def resolve_seed(cfg, args):
+    """The seed of this run: --seed, else seeds[--seed-index], else None (models use their defaults)."""
+    if args.seed is not None:
+        return args.seed
+    if args.seed_index is not None:
+        if not 0 <= args.seed_index < len(cfg["seeds"]):
+            raise SystemExit(
+                f"--seed-index {args.seed_index} out of range: the config has {len(cfg['seeds'])} seeds"
+            )
+        return cfg["seeds"][args.seed_index]
+    return None
 
 
 def update_summary(rows):
@@ -97,11 +126,18 @@ def run_model(cfg, m):
 
 
 def main():
-    cfg = config.load(config.config_path_from_argv(USAGE))
+    args = parse_args()
+    cfg = config.load(args.config)
+    if args.models:
+        unknown = [m for m in args.models if m not in cfg["models"]]
+        if unknown:
+            raise SystemExit(f"--models {unknown} not in the config models {cfg['models']}")
+        cfg["models"] = args.models
+    cfg["seed"] = resolve_seed(cfg, args)
     name, split = cfg["name"], cfg["split"]
     if not cfg["models"]:
         raise SystemExit('No models to run: add a "models" list to the config.')
-    print(f"Run '{name}' | split: {split} | models: {cfg['models']}")
+    print(f"Run '{name}' | split: {split} | models: {cfg['models']} | seed: {cfg['seed']}")
     if split == "test":
         print("\n" + "!" * 78)
         print("  WARNING: evaluating on the TEST split. Use it once, at the end of the project,")

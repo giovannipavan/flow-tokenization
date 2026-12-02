@@ -20,6 +20,7 @@ dependencies = [
     "lightgbm>=4.0",      # B4 gradient boosting
     # Plots
     "matplotlib>=3.7",
+    "pyyaml>=6.0.4",
 ]
 
 # Tools needed only to develop the code (installed by `uv sync`, not by the package itself).
