@@ -45,6 +45,7 @@ DEFAULTS = {
     "lin_quantile": 0.99,  # s_lin = this quantile of start_rtt on train_enc
     "init": "he",  # "he" (Kaiming normal) or "default" (PyTorch default) for the hidden layers
     "lr": 3e-3,  # initial learning rate of Adam, decayed to ~0 with a cosine schedule
+    "weight_decay": 0.0,  # AdamW decoupled weight decay (0 = same as Adam)
     "epochs": 25,
     "batch": 4096,
     "clip": True,  # prediction >= -start_rtt
@@ -132,8 +133,35 @@ def predict(model, X, x, block=500_000):
     return torch.cat(out).numpy()
 
 
-def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
-    """Train for exactly cfg["epochs"] epochs (Adam, L1 loss, cosine schedule); return the last model."""
+def mae(pred, y):
+    """Mean absolute error of numpy arrays."""
+    return float(np.abs(pred - y).mean())
+
+
+def fit(
+    X,
+    x,
+    y,
+    n_codes,
+    names,
+    cfg,
+    initial_output,
+    tune_data=None,
+    patience=None,
+    checkpoint=None,
+    n_check=500_000,
+    print_every=5,
+):
+    """Train the MLP (AdamW, L1 loss, cosine schedule over cfg["epochs"] epochs).
+
+    Without tune_data: train for exactly cfg["epochs"] epochs and keep the last model (final model).
+    With tune_data = (X_tune, x_tune, y_tune): after every epoch compute the MAE on a fixed sample
+    of n_check training flows and on the tune set, keep the weights of the epoch with the lowest
+    tune MAE (saved to `checkpoint` if given) and stop after `patience` epochs without improvement.
+
+    Returns (model, history): history has one dict per epoch (epoch, lr, train_loss_running,
+    train_mae, tune_mae, time_s); with tune_data the model is the best one.
+    """
     dev = device()
     torch.manual_seed(int(cfg["seed"]))  # initial weights and batch order
     model = MLP(
@@ -145,7 +173,9 @@ def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
         n_num=x.shape[1],
         init=cfg["init"],
     ).to(dev)
-    opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
+    opt = torch.optim.AdamW(
+        model.parameters(), lr=cfg["lr"], weight_decay=float(cfg["weight_decay"])
+    )
     epochs = int(cfg["epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
@@ -153,6 +183,14 @@ def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
     xt = torch.from_numpy(x).to(dev)
     yt = torch.from_numpy(y).to(dev)
     n, batch = len(yt), int(cfg["batch"])
+
+    if tune_data is not None:
+        X_tu, x_tu, y_tu = tune_data
+        # fixed sample of the training set for the train MAE (same flows at every epoch)
+        check = np.random.default_rng(0).choice(n, size=min(n_check, n), replace=False)
+        X_ck, x_ck, y_ck = X[check], x[check], y[check]
+    history = []
+    best_mae, best_epoch, best_state = float("inf"), 0, None
 
     for epoch in range(1, epochs + 1):
         t0 = time.time()
@@ -168,13 +206,37 @@ def fit(X, x, y, n_codes, names, cfg, initial_output, print_every=5):
             opt.step()
             total += loss.item() * len(idx)
         scheduler.step()
-        if epoch % print_every == 0 or epoch == epochs:
+
+        row = {"epoch": epoch, "lr": lr_now, "train_loss_running": total / n}
+        if tune_data is not None:
+            row["train_mae"] = mae(predict(model, X_ck, x_ck), y_ck)
+            row["tune_mae"] = mae(predict(model, X_tu, x_tu), y_tu)
+            if row["tune_mae"] < best_mae:
+                best_mae, best_epoch = row["tune_mae"], epoch
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                if checkpoint is not None:
+                    torch.save(best_state, checkpoint)
+        row["time_s"] = round(time.time() - t0, 1)
+        history.append(row)
+
+        if tune_data is not None or epoch % print_every == 0 or epoch == epochs:
+            tune_txt = (
+                f" | train_mae = {row['train_mae']:.4f} | tune_mae = {row['tune_mae']:.4f}"
+                if tune_data is not None
+                else ""
+            )
             print(
-                f"    epoch {epoch:2d} | lr = {lr_now:.1e} | train_mae (running) = {total / n:.4f} "
-                f"| {time.time() - t0:.1f} s",
+                f"    epoch {epoch:2d} | lr = {lr_now:.1e} | running loss = {total / n:.4f}"
+                f"{tune_txt} | {row['time_s']:.1f} s",
                 flush=True,
             )
-    return model
+        if tune_data is not None and patience is not None and epoch - best_epoch >= patience:
+            print(f"    early stop: no improvement since epoch {best_epoch}", flush=True)
+            break
+
+    if best_state is not None:
+        model.load_state_dict(best_state)  # weights of the best epoch on tune
+    return model, history
 
 
 # =============================================================================
@@ -211,7 +273,7 @@ def run(con, cfg, split, model_dir):
         flush=True,
     )
     t0 = time.time()
-    model = fit(X_tt, x_tt, y_tt, n_codes, names, cfg, initial)
+    model, _ = fit(X_tt, x_tt, y_tt, n_codes, names, cfg, initial)
     train_time = time.time() - t0
 
     print(f"  trained in {train_time:.0f} s; predicting on {split}_enc ...", flush=True)
