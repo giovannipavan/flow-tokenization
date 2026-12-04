@@ -29,8 +29,10 @@ run the model with several values of `seed` (one run name per seed).
 """
 
 import time
+from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 
@@ -309,3 +311,65 @@ def run(con, cfg, split, model_dir):
         **cfg,
     }
     return table, info, {}
+
+
+# =============================================================================
+# Training curves on the tune set (used by flowtok.tune)
+# =============================================================================
+
+
+def tune(cfg, settings):
+    """Train on train_enc and evaluate on tune_enc after every epoch, with early stopping.
+
+    settings (the `tuning: b3:` block of the config):
+        max_epochs  length of the cosine schedule and maximum number of epochs (default: cfg epochs)
+        patience    stop after this many epochs without improvement of the tune MAE (default 5)
+        seeds       one training per seed (default: [cfg seed])
+        out_dir     set by flowtok.tune: where the best checkpoint of each seed is saved
+
+    Returns one row per seed and epoch (seed, max_epochs, epoch, lr, train_loss_running,
+    train_mae, tune_mae, time_s): the curves used to choose the number of epochs.
+    """
+    cfg = {**DEFAULTS, **cfg}
+    meta = data.load_meta()
+    n_codes = data.n_codes_per_column(meta)
+    names = table_names(meta, cfg["shared_tables"])
+
+    print("  loading train_enc and tune_enc ...", flush=True)
+    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta)
+    _, X_tu, rtt_tu, y_tu = b2_linear.load("tune_enc", meta)
+    mu, sigma = b2_linear.rtt_transform(rtt_tr)
+    s_lin = float(np.quantile(rtt_tr, cfg["lin_quantile"])) if cfg["lin_rtt"] else None
+    x_tr = numeric_inputs(rtt_tr, mu, sigma, s_lin)
+    x_tu = numeric_inputs(rtt_tu, mu, sigma, s_lin)
+    initial = float(np.median(y_tr))  # untrained model = median of train_enc
+
+    max_epochs = int(settings.get("max_epochs", cfg["epochs"]))
+    patience = int(settings.get("patience", 5))
+    out_dir = settings.get("out_dir")
+
+    rows = []
+    for seed in settings.get("seeds", [cfg["seed"]]):
+        run_cfg = {**cfg, "seed": int(seed), "epochs": max_epochs}
+        checkpoint = Path(out_dir) / f"b3_seed{seed}_best.pt" if out_dir else None
+        print(f"\n  seed {seed}: up to {max_epochs} epochs, patience {patience}", flush=True)
+        _, history = fit(
+            X_tr,
+            x_tr,
+            y_tr,
+            n_codes,
+            names,
+            run_cfg,
+            initial,
+            tune_data=(X_tu, x_tu, y_tu),
+            patience=patience,
+            checkpoint=checkpoint,
+        )
+        best = min(history, key=lambda r: r["tune_mae"])
+        print(
+            f"  seed {seed}: best epoch {best['epoch']} (tune MAE {best['tune_mae']:.4f}), "
+            f"stopped after epoch {history[-1]['epoch']}",
+            flush=True,
+        )
+        rows += [{"seed": int(seed), "max_epochs": max_epochs, **r} for r in history]
+    return pd.DataFrame(rows)
