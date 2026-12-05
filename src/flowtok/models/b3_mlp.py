@@ -20,10 +20,10 @@ changes a few tens of predictions per million.
 The untrained model predicts the median of the training data for every flow (output weights at
 zero, bias at the median), like B0. mu, sigma and s_lin are estimated on train_enc only.
 
-The final model is trained on train_enc + tune_enc for a fixed number of epochs, with Adam and
+The final model is trained on train_enc + tune_enc for a fixed number of epochs, with AdamW and
 a cosine learning-rate schedule, and the last epoch is kept (no early stopping). All settings
 were chosen on tune_enc, with three seeds per configuration (notebook scratch/baselineB3.ipynb):
-one hidden layer of 256 units, d = 8, shared server/client tables, 25 epochs. The seed only
+one hidden layer of 256 units, d = 8, shared server/client tables, 50 epochs. The seed only
 changes the initial weights and the order of the batches; to report the spread across seeds,
 run the model with several values of `seed` (one run name per seed).
 """
@@ -48,7 +48,7 @@ DEFAULTS = {
     "init": "he",  # "he" (Kaiming normal) or "default" (PyTorch default) for the hidden layers
     "lr": 3e-3,  # initial learning rate of Adam, decayed to ~0 with a cosine schedule
     "weight_decay": 0.0,  # AdamW decoupled weight decay (0 = same as Adam)
-    "epochs": 25,
+    "epochs": 50,
     "batch": 4096,
     "clip": True,  # prediction >= -start_rtt
     "seed": 0,
