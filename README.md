@@ -205,6 +205,24 @@ stopping with patience 5 would stop each seed). The `tuning: b3:` block of a con
 `max_epochs` (length of the cosine schedule), `patience` and `seeds`; the best checkpoint of each
 seed is saved next to the table (`b3_seed<k>_best.pt`, not committed).
 
+**Hyperparameter search for B3 (Optuna).** `flowtok.hpo` searches learning rate, embedding size `d`,
+hidden width and weight decay on `tune_enc`. Every trial trains B3 on `train_enc` with the proposed
+values over the full cosine schedule and is scored by the tune MAE at the last epoch, as the final
+model; trials clearly worse than the median of the previous ones at the same epoch are stopped
+early (pruning). The search space and the settings are in the `hpo` block of the config.
+
+```bash
+uv run python -m flowtok.hpo configs/b3_hpo_smoke.yaml --n-trials 3   # 3 epochs, a few minutes: check the setup
+uv run python -m flowtok.hpo configs/b3_hpo.yaml --n-trials 20        # the real search (50 epochs per trial)
+```
+
+The study is stored in `results/tuning/<name>/optuna.log`: running the same command again adds
+trials to it, and several jobs can work on the same study at the same time (give each job its own
+`--sampler-seed`, e.g. the job number). All trials are listed in
+`results/tuning/<name>/optuna_trials.csv`. Since one seed per trial can favour a lucky run, the
+best few configurations are then re-trained with several seeds (`flowtok.tune` with a `tuning: b3:`
+block) before choosing; among configurations within 0.02 of the best, the simplest one is kept.
+
 ### 2. Choosing the model
 
 All models predict `delta_rtt` from start-event information, are trained with an L1 loss
