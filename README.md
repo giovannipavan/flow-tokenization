@@ -104,10 +104,11 @@ There are two levels of parameters.
 | Constant        | Default   | Meaning |
 |-----------------|-----------|---------|
 | `N_MIN`         | 1000      | minimum number of training flows for a value to get its own code (otherwise `RARE`) |
-| `N_TRAIN`       | 3,000,000 | size of `train_enc`, sampled from the first 90 % of the training split |
+| `N_TRAIN`       | 3,000,000 | size of `train_enc`, sampled from the first 90 % of the training split (other sizes: `train_size` in the config) |
 | `N_TUNE`        | 1,000,000 | size of `tune_enc`, sampled from the last 10 % of the training split |
 | `TUNE_FRACTION` | 0.9       | where the tune period starts inside the training split (in time order) |
 | `VOCAB_COLUMNS` | 13 fields | categorical inputs and the vocabulary each one uses |
+
 
 Changing them requires running `prepare` again, which overwrites `data/encoded/`: rename
 the old folder first if you want to keep it. The values used are recorded in
@@ -154,6 +155,13 @@ b4:
 - `models`: which baselines to run.
 - `seeds` (optional, default `[0]`): list of seeds; with `--seed-index i` the run uses `seeds[i]`
   (see the command-line options below).
+- `train_size` (optional): number of training flows. Without it the models use `train_enc`
+  (about 3 M flows). An integer (e.g. `10_000_000`) or `all` takes a sample of that size from all
+  the flows of the first 90 % of the training split (`train_full_enc`). The flows are spread over
+  the whole period (sampled by a hash of the flow), the samples are nested (1 M is part of 3 M,
+  which is part of 10 M) and the `train_enc` size gives exactly `train_enc`. The tune set is always
+  the same 1 M flows. Used by B2, B3 and B4 (B0 and B1 always use the whole training split); the
+  hyperparameter search (`flowtok.tune`) still uses `train_enc` for now.
 - one block per model with its hyperparameters (missing values take the defaults written
   at the top of each model file).
   Write small numbers with a decimal point (`1.0e-5`, not `1e-5`): without it YAML reads them as text.
@@ -217,6 +225,7 @@ line in `src/flowtok/models/__init__.py`.
 ```
 data/encoded/                          # written by prepare (not committed)
     train_enc.parquet, tune_enc.parquet, val_enc.parquet, test_enc.parquet
+    train_full_enc.parquet             # all flows of the first 90 % of train, with hash_bucket (train_size)
     value_map.parquet, vocabularies.json, meta.json, quality.csv
 
 results/
