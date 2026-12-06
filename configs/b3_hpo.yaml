@@ -1,0 +1,14 @@
+# Hyperparameter search for B3 with Optuna on tune_enc (Carmen, point 4)
+name: b3_hpo
+models: [b3]
+b3: {seed: 0}
+hpo:
+  model: b3
+  max_epochs: 50        # full cosine schedule (as the final model); no early stopping
+  seed: 0               # seed of every training (initial weights, batch order)
+  sampler_seed: 0       # seed of Optuna's proposals
+  search_space:
+    lr: {type: float, low: 3.0e-4, high: 1.0e-2, log: true}
+    d: {type: categorical, choices: [4, 8, 16, 32]}
+    hidden: {type: categorical, choices: [128, 256, 512]}
+    weight_decay: {type: categorical, choices: [0.0, 1.0e-6, 1.0e-5, 1.0e-4]}
