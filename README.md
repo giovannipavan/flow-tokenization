@@ -178,6 +178,31 @@ uv run python -m flowtok.run_baselines configs/default.yaml --models b3 --seed 3
 With a seed, results go to a subfolder `seed_<k>` and `summary.csv` has one row per run, split,
 model and seed. `--seed-index` is meant for job arrays on a cluster: job *i* runs `seeds[i]`.
 
+**Comparing models over seeds.** Run every model with the same list of seeds (one job per seed on
+a cluster), then compare them seed by seed:
+
+```bash
+uv run python -m flowtok.run_baselines configs/default.yaml --seed-index 0   # ... up to 9
+uv run python -m flowtok.summarize                                         # rebuild results/summary.csv
+uv run python -m flowtok.compare --run default --models b3 b4              # paired comparison
+```
+
+For two models A and B, `compare` pairs the seeds run for both and computes the difference
+d_k = MAE_A,k - MAE_B,k for every seed k (overall and per subgroup). Pairing removes the variability
+the two models share (same data, same seed), so the comparison is sharper than comparing two means.
+Columns of `results/metrics/<run>/<split>/comparison.csv`:
+
+| Column | Meaning |
+|---|---|
+| `n_seeds` | seeds run for both models |
+| `mae_a_mean`, `mae_a_std`, `mae_b_mean`, `mae_b_std` | MAE of each model over the seeds |
+| `diff_mean`, `diff_std` | mean and standard deviation of the differences A - B (negative: A is better) |
+| `ci95_low`, `ci95_high` | 95% confidence interval of the mean difference (t distribution); if it does not contain 0, the difference is systematic |
+| `a_better` | number of seeds where A has the lower MAE |
+
+B0 and B1 are deterministic (same result for every seed), so the spread of their differences comes
+from the other model only. Runs without a seed (`seed = default`) are not used by `compare`.
+
 **Hyperparameter search.** The values in `default.yaml` were chosen on `tune_enc`, never on
 
 
@@ -227,7 +252,8 @@ results/
         b1_levels.csv                  # share of flows predicted at each fallback level
         b4_feature_importance.csv
         seed_<k>/                      # same files for a run with --seed k
-    summary.csv                        # one row per (run, split, model, seed), committed
+        comparison.csv                 # paired comparison over seeds (flowtok.compare)
+    summary.csv                        # one row per (run, split, model, seed), rebuilt from the metric files, committed
     tuning/<name>/<model>.csv          # hyperparameter search tables, committed
     models/<name>/[seed_<k>/]          # trained models (not committed)
     predictions/<name>/<split>/[seed_<k>/]   # flow_id, t_start, pred per model, only with "save_predictions": true (not committed)
@@ -236,8 +262,9 @@ results/
 Metrics are small and shared through git; models and predictions are large and can be
 regenerated, so they stay local. Each run writes in its own `<name>/<split>/` folder, so a
 run never overwrites another one, and runs with different seeds go to different `seed_<k>`
-folders; running the same config with the same seed again replaces its own files and its rows
-in `summary.csv`.
+folders; running the same config with the same seed again replaces its own files. `summary.csv` is rebuilt
+from all metric files at the end of every run (or with `uv run python -m flowtok.summarize`), so
+it is safe when many jobs finish at the same time.
 
 
 **Metrics** (in ms): MAE (primary), RMSE, robust RMSE (only flows whose `delta_rtt` lies
