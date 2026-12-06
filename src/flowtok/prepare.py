@@ -3,6 +3,7 @@ prepare.py - Encode the flows for the models (B2, B3, B4).
 
 Reads flows_prepared.parquet and writes, in data/encoded/:
     train_enc.parquet      ~3 M flows from the first 90 % of train  (training)
+    train_full_enc.parquet ~42 M flows: all of the first 90 % of train, with hash_bucket (any training size)
     tune_enc.parquet       ~1 M flows from the last 10 % of train   (early stopping, tuning)
     val_enc.parquet        the whole validation split, 10.07 M flows (results)
     value_map.parquet      table vocabulary / value / code
@@ -51,6 +52,9 @@ PAD, MISSING, RARE, UNK = 0, 1, 2, 3
 # The sample is identical for a given DuckDB version. Once the files are written,
 # the whole group uses those files, so the version no longer matters.
 HASH = "hash(f.flow_id || CAST(f.t_start AS VARCHAR)) % 100000"
+# train_full_enc: all flows of the first 90 % of train, with the hash bucket of each flow,
+# so that any training size can be sampled later with the same rule (nested samples)
+EXTRA_COLUMNS = {"train_full_enc": [f"{HASH} AS hash_bucket"]}
 
 # vocabulary -> columns that use it (sites and L2 prefixes: vocabulary shared by server and client)
 VOCAB_COLUMNS = {
@@ -140,7 +144,9 @@ def build_value_map(con, vocab, seen):
     return map_df
 
 
-def encoded_query(condition):
+def encoded_query(condition, extra_columns=()):
+    """Query returning the flows that satisfy `condition`, with one integer code per categorical
+    (plus `extra_columns`, SQL expressions added at the end of the SELECT)."""
     """Query returning the flows that satisfy `condition`, with one integer code per categorical."""
     id_columns, joins = [], []
     pairs = [(n, c) for n, cols in VOCAB_COLUMNS.items() for c in cols]
@@ -156,7 +162,7 @@ def encoded_query(condition):
                f.flow_id, f.t_start,
                f.{TARGET}, f.start_rtt,
                {", ".join(id_columns)},
-               {raw}
+                {raw}{"".join(f", {e}" for e in extra_columns)}
         FROM fp AS f
         {" ".join(joins)}
         WHERE {condition}
@@ -180,6 +186,7 @@ def split_conditions(con):
 
     conditions = {
         "train_enc": f"f.split = 'train' AND epoch(f.t_start) <  {tune_start} AND {HASH} < {threshold_train}",
+        "train_full_enc": f"f.split = 'train' AND epoch(f.t_start) <  {tune_start}",
         "tune_enc": f"f.split = 'train' AND epoch(f.t_start) >= {tune_start} AND {HASH} < {threshold_tune}",
         "val_enc": "f.split = 'val'",
     }
@@ -206,7 +213,8 @@ def write_sets(con, conditions):
     for name, cond in conditions.items():
         out = (ENC_DIR / f"{name}.parquet").as_posix()
         t0 = time.time()
-        con.execute(f"COPY ({encoded_query(cond)}) TO '{out}' (FORMAT parquet, COMPRESSION zstd)")
+        query = encoded_query(cond, EXTRA_COLUMNS.get(name, ()))
+        con.execute(f"COPY ({query}) TO '{out}' (FORMAT parquet, COMPRESSION zstd)")
         rows[name] = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out}')").fetchone()[0]
         print(f"  {name:10s} {rows[name]:>12,} rows  ({time.time() - t0:.1f} s)  -> {out}")
     return rows
