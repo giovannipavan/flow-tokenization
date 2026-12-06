@@ -25,6 +25,7 @@ DEFAULTS = {
     "cat_smooth": 10,
     "max_cat_threshold": 32,
     "seed": 0,
+    "train_size": None,
 }
 TUNING_DEFAULTS = {
     "grid": {"num_leaves": [31, 63, 127], "min_data_in_leaf": [50, 100, 1000]},
@@ -32,10 +33,12 @@ TUNING_DEFAULTS = {
     "early_stopping": 100,
 }
 
+NON_LGB_KEYS = {"n_trees", "train_size"}  # settings of the pipeline, not LightGBM parameters
+
 
 def lgb_params(cfg):
-    """LightGBM parameters from a config block (everything except n_trees)."""
-    params = {k: v for k, v in cfg.items() if k != "n_trees"}
+    """LightGBM parameters from a config block (everything except the pipeline settings)."""
+    params = {k: v for k, v in cfg.items() if k not in NON_LGB_KEYS}
     return {"objective": "l1", "metric": "l1", "verbose": -1, **params}
 
 
@@ -69,7 +72,10 @@ def run(con, cfg, split, model_dir):
 
     print("  loading train_enc + tune_enc ...", flush=True)
     train = pd.concat(
-        [data.load_encoded("train_enc", meta), data.load_encoded("tune_enc", meta)],
+        [
+            data.load_encoded("train_enc", meta, cfg.get("train_size")),
+            data.load_encoded("tune_enc", meta),
+        ],
         ignore_index=True,
     )
     print(f"  training {int(cfg['n_trees'])} trees on {len(train):,} flows ...", flush=True)
@@ -127,7 +133,10 @@ def tune(cfg, tuning):
     cfg = {**DEFAULTS, **cfg}
     tuning = {**TUNING_DEFAULTS, **tuning}
     meta = data.load_meta()
-    train, tune_set = data.load_encoded("train_enc", meta), data.load_encoded("tune_enc", meta)
+    train, tune_set = (
+        data.load_encoded("train_enc", meta, cfg.get("train_size")),
+        data.load_encoded("tune_enc", meta),
+    )
     d_train = dataset(train, meta)
     d_tune = dataset(tune_set, meta, reference=d_train)
 

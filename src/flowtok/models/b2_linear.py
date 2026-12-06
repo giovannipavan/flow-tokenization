@@ -23,7 +23,15 @@ import torch.nn as nn
 
 from flowtok import data, evaluation
 
-DEFAULTS = {"lambda": 1e-5, "epochs": 5, "lr": 0.01, "gamma": 0.5, "batch": 4096, "seed": 0}
+DEFAULTS = {
+    "lambda": 1e-5,
+    "epochs": 5,
+    "lr": 0.01,
+    "gamma": 0.5,
+    "batch": 4096,
+    "seed": 0,
+    "train_size": None,
+}  # None: train_enc; integer or "all": nested sample
 TUNING_DEFAULTS = {"lambda": [0.0, 1e-6, 1e-5, 1e-4, 1e-3], "max_epochs": 8, "patience": 3}
 
 
@@ -172,7 +180,7 @@ def run(con, cfg, split, model_dir):
     n_codes = data.n_codes_per_column(meta)
 
     print(f"  loading train_enc, tune_enc and {split}_enc ...", flush=True)
-    _, X_tr, rtt_tr, y_tr = load("train_enc", meta)
+    _, X_tr, rtt_tr, y_tr = load("train_enc", meta, cfg.get("train_size"))
     _, X_tu, rtt_tu, y_tu = load("tune_enc", meta)
     row_ev, X_ev, rtt_ev, _ = load(f"{split}_enc", meta)
 
@@ -246,7 +254,7 @@ def tune(cfg, tuning):
     meta = data.load_meta()
     n_codes = data.n_codes_per_column(meta)
 
-    _, X_tr, rtt_tr, y_tr = load("train_enc", meta)
+    _, X_tr, rtt_tr, y_tr = load("train_enc", meta, cfg.get("train_size"))
     _, X_tu, rtt_tu, y_tu = load("tune_enc", meta)
     mu, sigma = rtt_transform(rtt_tr)
     x_tr, x_tu = apply_rtt(rtt_tr, mu, sigma), apply_rtt(rtt_tu, mu, sigma)
