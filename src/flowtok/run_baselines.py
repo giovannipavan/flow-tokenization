@@ -22,9 +22,8 @@ import time
 from datetime import datetime
 
 import numpy as np
-import pandas as pd
 
-from flowtok import config, data, db, evaluation, models, paths
+from flowtok import config, data, db, evaluation, models, paths, summarize
 
 
 def parse_args(argv=None):
@@ -91,25 +90,9 @@ def git_commit():
         return None
 
 
-def update_summary(rows):
-    """Add the new rows to results/summary.csv, replacing older rows of the same run/split/model/seed."""
-    keys = ["run", "split", "model", "seed"]
-    new = pd.DataFrame(rows)
-    if paths.SUMMARY_FILE.exists():
-        old = pd.read_csv(paths.SUMMARY_FILE)
-        if "seed" not in old.columns:  # rows written before seeds existed
-            old["seed"] = "default"
-        old["seed"] = old["seed"].fillna("default").astype(str)
-        keep = ~old.set_index(keys).index.isin(new.set_index(keys).index)
-        new = pd.concat([old[keep], new], ignore_index=True)
-    paths.SUMMARY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    new.to_csv(paths.SUMMARY_FILE, index=False)
-    return new
-
-
 def run_model(cfg, m):
     """Train, evaluate and save one model. Runs in a separate process (see module docstring)."""
-    name, split = cfg["name"], cfg["split"]
+    split = cfg["split"]
     dirs = run_dirs(cfg)
     metrics_dir, model_dir, predictions_dir = dirs["metrics"], dirs["models"], dirs["predictions"]
     block = model_config(cfg, m)
@@ -138,6 +121,7 @@ def run_model(cfg, m):
         **{k: float(overall[k]) for k in evaluation.METRICS},
         "seed": cfg["seed"],
         "git_commit": git_commit(),
+        "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "n_flows": int(overall["n"]),
         "robust_rmse_thresholds": thresholds,
         **info,
@@ -154,22 +138,6 @@ def run_model(cfg, m):
 
     print(result.round(3).to_string(index=False))
     print(f"({time.time() - t0:.0f} s)", flush=True)
-
-    update_summary(
-        [
-            {
-                "run": name,
-                "split": split,
-                "model": m,
-                "seed": "default" if cfg["seed"] is None else str(cfg["seed"]),
-                "description": info.get("model", m),
-                **{k: round(float(overall[k]), 4) for k in evaluation.METRICS},
-                "n_params": info.get("n_params"),
-                "train_time_s": info.get("train_time_s"),
-                "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            }
-        ]
-    )
 
 
 def main():
@@ -220,10 +188,9 @@ def main():
             failed.append(m)
 
     print(f"\nMetrics in {metrics_dir}")
-    if paths.SUMMARY_FILE.exists():
-        table = pd.read_csv(paths.SUMMARY_FILE)
-        print(f"Summary ({paths.SUMMARY_FILE}):")
-        print(table[(table["run"] == name) & (table["split"] == split)].to_string(index=False))
+    table = summarize.rebuild()  # summary.csv rebuilt from all metric files
+    print(f"Summary ({paths.SUMMARY_FILE}):")
+    print(table[(table["run"] == name) & (table["split"] == split)].to_string(index=False))
     if failed:
         raise SystemExit(f"\nModels that did not finish: {failed}")
 
