@@ -61,8 +61,8 @@ def apply_rtt(rtt, mu, sigma):
     return ((np.log(rtt) - mu) / sigma).astype(np.float32)
 
 
-def load(name, meta):
-    df = data.load_encoded(name, meta)
+def load(name, meta, train_size=None):
+    df = data.load_encoded(name, meta, train_size)
     X, rtt, y = data.to_arrays(df, meta)
     return df["row_id"].to_numpy(), X, rtt, y
 
