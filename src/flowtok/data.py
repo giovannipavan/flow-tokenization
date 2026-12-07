@@ -20,17 +20,45 @@ def load_vocabularies():
         return json.load(f)
 
 
-def load_encoded(name, meta=None):
+HASH_BUCKETS = 100_000  # flows are spread over this many hash buckets (see prepare.py)
+
+
+def train_hash_threshold(train_size, meta):
+    """Hash-bucket threshold that keeps about `train_size` flows of the first 90 % of train.
+
+    Same rule as prepare.py: with the train_enc size it gives exactly train_enc, and the samples
+    are nested (a smaller size keeps a subset of the flows of a larger one). "all" keeps all of them.
+    """
+    info = meta.get("split_info", meta)  # the split information is stored in meta.json by prepare
+    n_first = info["n_train_first_90"]
+    if train_size == "all":
+        return HASH_BUCKETS
+    if not isinstance(train_size, int) or not 0 < train_size <= n_first:
+        raise ValueError(
+            f"train_size must be 'all' or an integer between 1 and {n_first:,}, not {train_size!r}"
+        )
+    return round(train_size / n_first * HASH_BUCKETS)
+
+
+def load_encoded(name, meta=None, train_size=None):
     """Load one encoded set as a DataFrame with only the columns the models need.
 
     name: "train_enc", "tune_enc", "val_enc" or "test_enc".
     Columns: row_id, target, start_rtt and the integer codes id_* (in meta order).
+    train_size (only for "train_enc"): None for train_enc itself; an integer or "all" for a nested
+    sample of that size from train_full_enc (same flows as train_enc for its own size).
     """
     meta = meta or load_meta()
+    columns = ["row_id", meta["target"], *meta["num_features"], *meta["id_columns"]]
+    if name == "train_enc" and train_size is not None:
+        f = paths.ENC_DIR / "train_full_enc.parquet"
+        if not f.exists():
+            raise FileNotFoundError(f"{f} not found: run `python -m flowtok.prepare` again.")
+        threshold = train_hash_threshold(train_size, meta)
+        return pd.read_parquet(f, columns=columns, filters=[("hash_bucket", "<", threshold)])
     f = paths.ENC_DIR / f"{name}.parquet"
     if not f.exists():
         raise FileNotFoundError(f"{f} not found: run `python -m flowtok.prepare` first.")
-    columns = ["row_id", meta["target"], *meta["num_features"], *meta["id_columns"]]
     return pd.read_parquet(f, columns=columns)
 
 

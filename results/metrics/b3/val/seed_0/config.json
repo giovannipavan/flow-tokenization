@@ -1,0 +1,26 @@
+{
+  "name": "b3",
+  "split": "val",
+  "models": [
+    "b3"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "b3": {
+    "max_epochs": 50,
+    "patience": 10
+  },
+  "tuning": {
+    "b3": {
+      "seeds": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "seed": 0
+}

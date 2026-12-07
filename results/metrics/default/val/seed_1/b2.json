@@ -1,0 +1,30 @@
+{
+  "mae": 1.9790878746435165,
+  "rmse": 47.223268933347164,
+  "rmse_robust": 5.270724892249112,
+  "p90_abs": 4.603643672180179,
+  "p99_abs": 23.047740067672926,
+  "seed": 1,
+  "train_size": null,
+  "git_commit": "cad6dab",
+  "date": "2026-12-07 16:58",
+  "n_flows": 10069254,
+  "robust_rmse_thresholds": [
+    -184.23263,
+    58.82300000000002
+  ],
+  "model": "B2 linear (L1)",
+  "n_params": 1733,
+  "train_time_s": 14.0,
+  "n_train_flows": 3000316,
+  "n_tune_flows": 1000351,
+  "best_epoch": 7,
+  "stopped_epoch": 8,
+  "best_tune_mae": 1.7627650499343872,
+  "lambda": 1e-05,
+  "max_epochs": 8,
+  "patience": 3,
+  "lr": 0.01,
+  "gamma": 0.5,
+  "batch": 4096
+}

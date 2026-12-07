@@ -40,4 +40,12 @@ def load(path):
             raise SystemExit(f"Unknown model '{m}'. Available: {list(models.MODULES)}")
     if not cfg["seeds"] or not all(isinstance(s, int) for s in cfg["seeds"]):
         raise SystemExit(f"seeds must be a non-empty list of integers, not {cfg['seeds']}")
+
+    cfg.setdefault("train_size", None)  # None: train_enc as before
+    size = cfg["train_size"]
+    if size is not None and size != "all":
+        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+            raise SystemExit(
+                f"train_size must be a positive integer (e.g. 10_000_000) or 'all', not {size!r}"
+            )
     return cfg

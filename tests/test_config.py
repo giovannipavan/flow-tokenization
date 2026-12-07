@@ -39,3 +39,18 @@ def test_json_config_still_accepted(tmp_path):
 def test_invalid_config_is_rejected(tmp_path, text):
     with pytest.raises(SystemExit):
         config.load(write(tmp_path, "bad.yaml", text))
+
+
+def test_train_size_default_is_none(tmp_path):
+    assert config.load(write(tmp_path, "exp.yaml", "models: [b0]\n"))["train_size"] is None
+
+
+@pytest.mark.parametrize("value", ["all", "10_000_000", "1000"])
+def test_valid_train_size(tmp_path, value):
+    config.load(write(tmp_path, "exp.yaml", f"models: [b0]\ntrain_size: {value}\n"))
+
+
+@pytest.mark.parametrize("value", ["10M", "1e7", "0", "-5", "true"])
+def test_invalid_train_size(tmp_path, value):
+    with pytest.raises(SystemExit):
+        config.load(write(tmp_path, "exp.yaml", f"models: [b0]\ntrain_size: {value}\n"))

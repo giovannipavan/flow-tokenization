@@ -1,0 +1,10 @@
+# B3 (MLP): final model and training curves with the same settings.
+#   final model:     uv run python -m flowtok.run_baselines configs/b3.yaml [--seed N]
+#   training curves: uv run python -m flowtok.tune configs/b3.yaml
+name: b3
+split: val
+models: [b3]
+seeds: [0, 1, 2]
+b3:
+  max_epochs: 50    # maximum number of epochs (and length of the cosine schedule)
+  patience: 10      # stop after 10 epochs without improvement of the tune MAE

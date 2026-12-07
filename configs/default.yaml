@@ -14,13 +14,15 @@ b1:
   min_flows: 1000
 b2:
   lambda: 1.0e-05
-  epochs: 5
+  "max_epochs": 8
+  "patience": 3
   lr: 0.01
   gamma: 0.5
   batch: 4096
   seed: 0
 b4:
-  n_trees: 411
+  max_trees: 5000
+  early_stopping: 100
   learning_rate: 0.1
   num_leaves: 63
   min_data_in_leaf: 50
@@ -37,7 +39,8 @@ b3:
   lin_quantile: 0.99
   init: he
   lr: 0.003
-  epochs: 50
+  max_epochs: 50
+  patience: 10
   batch: 4096
   clip: true
   seed: 0

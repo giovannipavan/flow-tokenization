@@ -1,9 +1,0 @@
-name: b3_epochs50
-split: val
-models:
-- b3
-save_predictions: false
-b3:
-  seed: 0
-tuning:
-  b3: {max_epochs: 50, patience: 5, seeds: [0, 1, 2]}
