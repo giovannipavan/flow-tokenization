@@ -101,7 +101,7 @@ def main():
         value, history = objective(params, report)
         best = min(history, key=lambda r: r["tune_mae"])
         trial.set_user_attr("best_epoch", best["epoch"])
-        trial.set_user_attr("best_tune_mae", best["tune_mae"])
+        trial.set_user_attr("stopped_epoch", history[-1]["epoch"])
         return value
 
     study.optimize(run_trial, n_trials=args.n_trials)
@@ -109,7 +109,9 @@ def main():
     table = study.trials_dataframe()
     table.to_csv(out_dir / "optuna_trials.csv", index=False)
     done = table[table["state"] == "COMPLETE"].sort_values("value")
-    columns = ["number", "value"] + [c for c in table.columns if c.startswith("params_")]
+    columns = ["number", "value", "user_attrs_best_epoch", "user_attrs_stopped_epoch"] + [
+        c for c in table.columns if c.startswith("params_")
+    ]
     print(f"\n{len(done)} completed trials out of {len(table)}; best 5 (value = tune MAE):")
     print(done[columns].head(5).to_string(index=False))
     print(f"\nTrials in {out_dir / 'optuna_trials.csv'}; study in {storage_file}")
