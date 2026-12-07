@@ -20,12 +20,12 @@ changes a few tens of predictions per million.
 The untrained model predicts the median of the training data for every flow (output weights at
 zero, bias at the median), like B0. mu, sigma and s_lin are estimated on train_enc only.
 
-The final model is trained on train_enc + tune_enc for a fixed number of epochs, with AdamW and
-a cosine learning-rate schedule, and the last epoch is kept (no early stopping). All settings
-were chosen on tune_enc, with three seeds per configuration (notebook scratch/baselineB3.ipynb):
-one hidden layer of 256 units, d = 8, shared server/client tables, 50 epochs. The seed only
-changes the initial weights and the order of the batches; to report the spread across seeds,
-run the model with several values of `seed` (one run name per seed).
+The final model is trained on train_enc with AdamW and a cosine learning-rate schedule over at most
+max_epochs = 50 epochs; the tune MAE is checked after every epoch, training stops after patience = 10
+epochs without improvement and the weights of the best epoch are kept (best checkpoint). tune_enc is
+used only for this choice, never for training. Architecture chosen on tune_enc (notebook
+scratch/baselineB3.ipynb): one hidden layer of 256 units, d = 8, shared server/client tables.
+The seed changes the initial weights and the order of the batches.
 """
 
 import time
@@ -157,7 +157,7 @@ def fit(
 ):
     """Train the MLP (AdamW, L1 loss, cosine schedule over cfg["max_epochs"] epochs.
 
-    Without tune_data: train for exactly cfg["max_epochs"] epochs and keep the last model (final model).
+    Without tune_data: train for exactly cfg["max_epochs"] epochs and keep the last model.
     With tune_data = (X_tune, x_tune, y_tune): after every epoch compute the MAE on a fixed sample
     of n_check training flows and on the tune set, keep the weights of the epoch with the lowest
     tune MAE (saved to `checkpoint` if given) and stop after `patience` epochs without improvement.
@@ -248,6 +248,7 @@ def fit(
 
 
 def run(con, cfg, split, model_dir):
+    """Final model: trained on train_enc with early stopping on tune_enc, best checkpoint kept."""
     cfg = {**DEFAULTS, **cfg}
     meta = data.load_meta()
     n_codes = data.n_codes_per_column(meta)
@@ -258,34 +259,53 @@ def run(con, cfg, split, model_dir):
     _, X_tu, rtt_tu, y_tu = b2_linear.load("tune_enc", meta)
     row_ev, X_ev, rtt_ev, _ = b2_linear.load(f"{split}_enc", meta)
 
-    # transformations of start_rtt: estimated on train_enc only, as during tuning
+    # transformations of start_rtt and initial output: estimated on train_enc only
     mu, sigma = b2_linear.rtt_transform(rtt_tr)
     s_lin = float(np.quantile(rtt_tr, cfg["lin_quantile"])) if cfg["lin_rtt"] else None
-
-    # train + tune, one below the other
-    X_tt = np.concatenate([X_tr, X_tu])
-    x_tt = numeric_inputs(np.concatenate([rtt_tr, rtt_tu]), mu, sigma, s_lin)
-    y_tt = np.concatenate([y_tr, y_tu])
+    x_tr = numeric_inputs(rtt_tr, mu, sigma, s_lin)
+    x_tu = numeric_inputs(rtt_tu, mu, sigma, s_lin)
     x_ev = numeric_inputs(rtt_ev, mu, sigma, s_lin)
-
-    initial = float(np.median(y_tt))  # untrained model = B0
+    initial = float(np.median(y_tr))  # untrained model = B0
 
     print(
-        f"  training for {int(cfg['max_epochs'])} epochs on {len(y_tt):,} flows "
+        f"  training up to {int(cfg['max_epochs'])} epochs (patience {int(cfg['patience'])}) "
+        f"on {len(y_tr):,} flows, early stopping on tune_enc ({len(y_tu):,} flows) "
         f"(device: {device()}, seed {cfg['seed']}) ...",
         flush=True,
     )
     t0 = time.time()
-    model, _ = fit(X_tt, x_tt, y_tt, n_codes, names, cfg, initial)
+    model, history = fit(
+        X_tr,
+        x_tr,
+        y_tr,
+        n_codes,
+        names,
+        cfg,
+        initial,
+        tune_data=(X_tu, x_tu, y_tu),
+        patience=int(cfg["patience"]),
+    )
     train_time = time.time() - t0
+    best = min(history, key=lambda r: r["tune_mae"])
+    stopped_epoch = history[-1]["epoch"]
+    print(
+        f"  best epoch {best['epoch']} (tune MAE {best['tune_mae']:.4f}), "
+        f"stopped after epoch {stopped_epoch}; trained in {train_time:.0f} s",
+        flush=True,
+    )
 
-    print(f"  trained in {train_time:.0f} s; predicting on {split}_enc ...", flush=True)
+    print(f"  predicting on {split}_enc with the best checkpoint ...", flush=True)
     pred = predict(model, X_ev, x_ev)
     n_clipped = int((pred < -rtt_ev).sum())
     if cfg["clip"]:
         pred = np.maximum(pred, -rtt_ev)  # end_rtt >= 0
     table = evaluation.register_numpy_predictions(con, split, row_ev, pred, "pred_b3")
 
+    checkpoint = {
+        "best_epoch": best["epoch"],
+        "stopped_epoch": stopped_epoch,
+        "best_tune_mae": best["tune_mae"],
+    }
     model_dir.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
@@ -297,6 +317,7 @@ def run(con, cfg, split, model_dir):
             "s_lin": s_lin,
             "id_columns": meta["id_columns"],
             "cfg": cfg,
+            **checkpoint,
         },
         model_dir / "b3.pt",
     )
@@ -305,13 +326,15 @@ def run(con, cfg, split, model_dir):
         "model": "B3 MLP (L1)",
         "n_params": int(sum(p.numel() for p in model.parameters())),
         "train_time_s": round(train_time, 1),
-        "n_train_flows": int(len(y_tt)),
+        "n_train_flows": int(len(y_tr)),
+        "n_tune_flows": int(len(y_tu)),
+        **checkpoint,
         "device": str(device()),
         "s_lin": s_lin,
         "n_clipped": n_clipped,
         **cfg,
     }
-    return table, info, {}
+    return table, info, {"history": pd.DataFrame(history)}
 
 
 # =============================================================================
