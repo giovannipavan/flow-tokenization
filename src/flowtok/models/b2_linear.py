@@ -25,7 +25,8 @@ from flowtok import data, evaluation
 
 DEFAULTS = {
     "lambda": 1e-5,
-    "epochs": 5,
+    "max_epochs": 8,
+    "patience": 3,
     "lr": 0.01,
     "gamma": 0.5,
     "batch": 4096,
@@ -175,6 +176,7 @@ def fit(
 
 
 def run(con, cfg, split, model_dir):
+    """Final model: trained on train_enc with early stopping on tune_enc, best epoch kept."""
     cfg = {**DEFAULTS, **cfg}
     meta = data.load_meta()
     n_codes = data.n_codes_per_column(meta)
@@ -184,37 +186,53 @@ def run(con, cfg, split, model_dir):
     _, X_tu, rtt_tu, y_tu = load("tune_enc", meta)
     row_ev, X_ev, rtt_ev, _ = load(f"{split}_enc", meta)
 
-    # train + tune, one below the other
-    X_tt = np.concatenate([X_tr, X_tu])
-    rtt_tt = np.concatenate([rtt_tr, rtt_tu])
-    y_tt = np.concatenate([y_tr, y_tu])
-    mu, sigma = rtt_transform(rtt_tr)  # standardization estimated on train_enc, as in tuning
-    x_tt, x_ev = apply_rtt(rtt_tt, mu, sigma), apply_rtt(rtt_ev, mu, sigma)
+    mu, sigma = rtt_transform(rtt_tr)  # standardization estimated on train_enc
+    x_tr, x_tu, x_ev = (apply_rtt(r, mu, sigma) for r in (rtt_tr, rtt_tu, rtt_ev))
 
     # the untrained model predicts the median of the training data for every flow
-    initial = float(torch.from_numpy(y_tt).median())
+    initial = float(np.median(y_tr))
 
-    print(f"  training for {int(cfg['epochs'])} epochs on {len(y_tt):,} flows ...", flush=True)
+    print(
+        f"  training up to {int(cfg['max_epochs'])} epochs (patience {int(cfg['patience'])}) "
+        f"on {len(y_tr):,} flows, early stopping on tune_enc ({len(y_tu):,} flows) ...",
+        flush=True,
+    )
     t0 = time.time()
-    model, _, _ = fit(
-        X_tt,
-        x_tt,
-        y_tt,
+    model, best_epoch, history = fit(
+        X_tr,
+        x_tr,
+        y_tr,
         n_codes,
         lam=cfg["lambda"],
-        epochs=int(cfg["epochs"]),
+        epochs=int(cfg["max_epochs"]),
         lr=cfg["lr"],
         gamma=cfg["gamma"],
         batch=int(cfg["batch"]),
         seed=int(cfg["seed"]),
         initial_intercept=initial,
+        X_tune=X_tu,
+        x_tune=x_tu,
+        y_tune=y_tu,
+        patience=int(cfg["patience"]),
     )
     train_time = time.time() - t0
+    stopped_epoch = int(history["epoch"].iloc[-1])
+    best_tune_mae = float(history.loc[history["epoch"] == best_epoch, "tune_mae"].iloc[0])
+    print(
+        f"  best epoch {best_epoch} (tune MAE {best_tune_mae:.4f}), stopped after epoch "
+        f"{stopped_epoch}; trained in {train_time:.0f} s",
+        flush=True,
+    )
 
-    print(f"  trained in {train_time:.0f} s; predicting on {split}_enc ...", flush=True)
+    print(f"  predicting on {split}_enc with the best epoch ...", flush=True)
     pred = predict(model, X_ev, x_ev)
     table = evaluation.register_numpy_predictions(con, split, row_ev, pred, "pred_b2")
 
+    checkpoint = {
+        "best_epoch": int(best_epoch),
+        "stopped_epoch": stopped_epoch,
+        "best_tune_mae": best_tune_mae,
+    }
     model_dir.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
@@ -223,6 +241,7 @@ def run(con, cfg, split, model_dir):
             "mu": mu,
             "sigma": sigma,
             "id_columns": meta["id_columns"],
+            **checkpoint,
         },
         model_dir / "b2.pt",
     )
@@ -231,10 +250,12 @@ def run(con, cfg, split, model_dir):
         "model": "B2 linear (L1)",
         "n_params": int(sum(p.numel() for p in model.parameters())),
         "train_time_s": round(train_time, 1),
-        "n_train_flows": int(len(y_tt)),
+        "n_train_flows": int(len(y_tr)),
+        "n_tune_flows": int(len(y_tu)),
+        **checkpoint,
         **cfg,
     }
-    return table, info, {}
+    return table, info, {"history": history}
 
 
 # =============================================================================
