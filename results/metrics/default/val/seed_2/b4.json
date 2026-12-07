@@ -1,0 +1,33 @@
+{
+  "mae": 1.9105461414660483,
+  "rmse": 47.14510794918454,
+  "rmse_robust": 5.307854044363314,
+  "p90_abs": 4.572960657706842,
+  "p99_abs": 23.306038868747073,
+  "seed": 2,
+  "train_size": null,
+  "git_commit": "cad6dab",
+  "date": "2026-12-07 17:01",
+  "n_flows": 10069254,
+  "robust_rmse_thresholds": [
+    -184.23263,
+    58.82300000000002
+  ],
+  "model": "B4 LightGBM (L1)",
+  "n_params": 15372,
+  "n_params_note": "total number of leaves; split structure not counted",
+  "train_time_s": 21.6,
+  "n_train_flows": 3000316,
+  "n_tune_flows": 1000351,
+  "best_trees": 244,
+  "stopped_trees": 344,
+  "best_tune_mae": 1.5973501930839968,
+  "max_trees": 5000,
+  "early_stopping": 100,
+  "learning_rate": 0.1,
+  "num_leaves": 63,
+  "min_data_in_leaf": 50,
+  "min_data_per_group": 50,
+  "cat_smooth": 10,
+  "max_cat_threshold": 32
+}
