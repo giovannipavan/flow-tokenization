@@ -1,8 +1,8 @@
 """Plots of the training curves written by `flowtok.tune` (B3).
 
 Usage:
-    uv run python -m flowtok.plots results/tuning/b3_epochs25_full/b3.csv \
-        results/tuning/b3_epochs50_full/b3.csv --ylim 1.49 1.72
+    uv run python -m flowtok.plots results/metrics/b3/val/seed_*/b3_history.csv \
+        --out results/figures/b3_training_curves.png
 
 Training curves of B3: one b3_history.csv per seed (written by run_baselines), with train MAE
 (dashed) and tune MAE (solid) per epoch; a dot marks the best epoch on tune (the weights that

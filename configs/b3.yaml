@@ -8,5 +8,3 @@ seeds: [0, 1, 2]
 b3:
   max_epochs: 50    # maximum number of epochs (and length of the cosine schedule)
   patience: 10      # stop after 10 epochs without improvement of the tune MAE
-tuning:
-  b3: {seeds: [0, 1, 2]}
