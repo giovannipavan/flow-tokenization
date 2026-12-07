@@ -130,7 +130,8 @@ b3:
   lin_quantile: 0.99
   init: he
   lr: 0.003
-  epochs: 50
+  max_epochs: 50
+  patience: 10
   batch: 4096
   clip: true
   seed: 0
@@ -189,21 +190,22 @@ It writes one table per model to `results/tuning/<name>/`; the chosen values are
 by hand into the config (for B2 `best_epoch` becomes `epochs`, for B4 `best_trees` becomes
 `n_trees`).
 
-**Training curves of B3.** The number of epochs of B3 was chosen from its training curves on
-`tune_enc` (training on `train_enc`, train and tune MAE after every epoch, three seeds):
+**Training of B3 (early stopping on tune).** B3 is trained on `train_enc` only. After every epoch
+the MAE on `tune_enc` is computed; the weights of the best epoch are kept, and training stops after
+`patience` (10) epochs without improvement, within a cosine schedule of at most `max_epochs` (50)
+epochs. `tune_enc` is used only for this selection, never for training. The final runs and their
+training curves come from the same command:
 
 ```bash
-uv run python -m flowtok.tune configs/b3_epochs50_full.yaml     # full cosine schedule of 50 epochs
-uv run python -m flowtok.tune configs/b3_epochs25_full.yaml
-uv run python -m flowtok.plots results/tuning/b3_epochs25_full/b3.csv \
-    results/tuning/b3_epochs50_full/b3.csv --ylim 1.49 1.72
+for s in 0 1 2; do uv run python -m flowtok.run_baselines configs/b3.yaml --seed $s; done
+uv run python -m flowtok.plots results/metrics/b3/val/seed_*/b3_history.csv \
+    --out results/figures/b3_training_curves.png
 ```
 
-The tables go to `results/tuning/<name>/b3.csv` and the figure to
-`results/figures/b3_training_curves.png` (MAE on top, learning rate below; an x marks where early
-stopping with patience 5 would stop each seed). The `tuning: b3:` block of a config sets
-`max_epochs` (length of the cosine schedule), `patience` and `seeds`; the best checkpoint of each
-seed is saved next to the table (`b3_seed<k>_best.pt`, not committed).
+Each run writes `b3_history.csv` (train and tune MAE per epoch) next to its metrics, and `b3.json`
+records `best_epoch` and `stopped_epoch`. In `results/figures/b3_training_curves.png` a dot marks
+the best epoch (the weights that are kept) and an x the epoch where training stopped; the learning
+rate is shown below. The model weights are not committed.
 
 ### 2. Choosing the model
 
@@ -269,11 +271,13 @@ FNAL, missing site, ambiguous orientation and flows longer than one minute.
 | B0 global median | 3.298 | 47.29 | 5.812 | 4.510 | 23.55 |
 | B1 median per (server, client) L2 prefix pair | 2.209 | 47.23 | 5.377 | 4.861 | 23.07 |
 | B2 linear model | 1.966 | 47.22 | 5.264 | 4.599 | 23.03 |
-| B3 MLP | 1.803 | 47.12 | 4.757 | 4.603 | 22.15 |
+| B3 MLP | 1.863 | 47.15 | 4.904 | 4.597 | 22.65 |
 | B4 LightGBM | 1.829 | 47.06 | 4.927 | 4.561 | 22.62 |
 
-B3 is a single training run (seed 0, 50 epochs); results over 10 seeds for all models will
-replace this table. The up-to-date numbers are in `results/summary.csv`.
+B3: mean over seeds 0, 1, 2 (MAE 1.835 to 1.897), trained on `train_enc` with early stopping on
+`tune_enc` and the best checkpoint restored. B2 and B4 still use the previous protocol (refit on
+train + tune), so they are not yet directly comparable with B3; they will be aligned in a separate PR.
+Results over 10 seeds for all models will follow.
 
 ## Repository layout
 
