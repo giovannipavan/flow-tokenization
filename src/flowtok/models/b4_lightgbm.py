@@ -3,8 +3,8 @@
 Inputs: the 13 integer codes id_* (declared as categorical, so LightGBM can group several
 categories in one split) and start_rtt. Unlike B2, trees capture interactions between fields.
 
-The final model is trained on train_enc + tune_enc with a fixed number of trees
-(`n_trees`). The settings were chosen on tune_enc with `tune` (early stopping on tune_enc).
+The number of trees is chosen in `run` by early stopping on tune_enc; copy the other
+chosen values into the config.
 """
 
 import time
@@ -17,7 +17,8 @@ import pandas as pd
 from flowtok import data, evaluation
 
 DEFAULTS = {
-    "n_trees": 411,
+    "max_trees": 5000,
+    "early_stopping": 100,
     "learning_rate": 0.1,
     "num_leaves": 63,
     "min_data_in_leaf": 50,
@@ -27,6 +28,13 @@ DEFAULTS = {
     "seed": 0,
     "train_size": None,
 }
+
+NON_LGB_KEYS = {
+    "max_trees",
+    "early_stopping",
+    "train_size",
+}  # pipeline settings, not LightGBM parameters
+
 TUNING_DEFAULTS = {
     "grid": {"num_leaves": [31, 63, 127], "min_data_in_leaf": [50, 100, 1000]},
     "max_trees": 5000,
@@ -66,56 +74,87 @@ def dataset(df, meta, reference=None):
 
 
 def run(con, cfg, split, model_dir):
+    """Final model: trained on train_enc; the number of trees is chosen by early stopping on
+    tune_enc and only the trees up to the best one are used."""
     cfg = {**DEFAULTS, **cfg}
     meta = data.load_meta()
     _, feat = features(meta)
 
-    print("  loading train_enc + tune_enc ...", flush=True)
-    train = pd.concat(
-        [
-            data.load_encoded("train_enc", meta, cfg.get("train_size")),
-            data.load_encoded("tune_enc", meta),
-        ],
-        ignore_index=True,
-    )
-    print(f"  training {int(cfg['n_trees'])} trees on {len(train):,} flows ...", flush=True)
-    t0 = time.time()
-    model = lgb.train(lgb_params(cfg), dataset(train, meta), num_boost_round=int(cfg["n_trees"]))
-    train_time = time.time() - t0
-    n_train = len(train)
-    del train
+    print("  loading train_enc and tune_enc ...", flush=True)
+    train = data.load_encoded("train_enc", meta, cfg.get("train_size"))
+    tune_df = data.load_encoded("tune_enc", meta)
+    d_train = dataset(train, meta)
+    d_tune = dataset(tune_df, meta, reference=d_train)
+    n_train, n_tune = len(train), len(tune_df)
 
-    print(f"  trained in {train_time:.0f} s; predicting on {split}_enc ...", flush=True)
+    print(
+        f"  training up to {int(cfg['max_trees'])} trees (early stopping "
+        f"{int(cfg['early_stopping'])}) on {n_train:,} flows, early stopping on tune_enc "
+        f"({n_tune:,} flows) ...",
+        flush=True,
+    )
+    evals = {}
+    t0 = time.time()
+    model = lgb.train(
+        lgb_params(cfg),
+        d_train,
+        num_boost_round=int(cfg["max_trees"]),
+        valid_sets=[d_tune],
+        valid_names=["tune"],
+        callbacks=[
+            lgb.early_stopping(int(cfg["early_stopping"]), verbose=False),
+            lgb.record_evaluation(evals),
+        ],
+    )
+    train_time = time.time() - t0
+    best_trees, stopped_trees = model.best_iteration, len(evals["tune"]["l1"])
+    best_tune_mae = float(model.best_score["tune"]["l1"])
+    del train, tune_df, d_train, d_tune
+    print(
+        f"  best number of trees {best_trees} (tune MAE {best_tune_mae:.4f}), stopped after "
+        f"{stopped_trees} trees; trained in {train_time:.0f} s",
+        flush=True,
+    )
+
+    print(f"  predicting on {split}_enc with the first {best_trees} trees ...", flush=True)
     ev = data.load_encoded(f"{split}_enc", meta)
-    pred = model.predict(ev[feat])
+    pred = model.predict(ev[feat], num_iteration=best_trees)
     table = evaluation.register_numpy_predictions(
         con, split, ev["row_id"].to_numpy(), pred, "pred_b4"
     )
 
     model_dir.mkdir(parents=True, exist_ok=True)
-    model.save_model(str(model_dir / "b4.txt"))
+    model.save_model(str(model_dir / "b4.txt"), num_iteration=best_trees)
 
     importance = pd.DataFrame(
         {
             "feature": model.feature_name(),
-            "gain": model.feature_importance(importance_type="gain"),
-            "split": model.feature_importance(importance_type="split"),
+            "gain": model.feature_importance(importance_type="gain", iteration=best_trees),
+            "split": model.feature_importance(importance_type="split", iteration=best_trees),
         }
     )
     importance["gain_pct"] = (100 * importance["gain"] / importance["gain"].sum()).round(1)
     importance["split_pct"] = (100 * importance["split"] / importance["split"].sum()).round(1)
     importance = importance.sort_values("gain", ascending=False).reset_index(drop=True)
 
-    n_leaves = sum(t["num_leaves"] for t in model.dump_model()["tree_info"])
+    history = pd.DataFrame(
+        {"tree": range(1, len(evals["tune"]["l1"]) + 1), "tune_mae": evals["tune"]["l1"]}
+    )
+
+    tree_info = model.dump_model(num_iteration=best_trees)["tree_info"]
     info = {
         "model": "B4 LightGBM (L1)",
-        "n_params": int(n_leaves),
+        "n_params": int(sum(t["num_leaves"] for t in tree_info)),
         "n_params_note": "total number of leaves; split structure not counted",
         "train_time_s": round(train_time, 1),
         "n_train_flows": int(n_train),
+        "n_tune_flows": int(n_tune),
+        "best_trees": int(best_trees),
+        "stopped_trees": int(stopped_trees),
+        "best_tune_mae": best_tune_mae,
         **cfg,
     }
-    return table, info, {"feature_importance": importance}
+    return table, info, {"feature_importance": importance, "history": history}
 
 
 # =============================================================================

@@ -21,7 +21,8 @@ b2:
   batch: 4096
   seed: 0
 b4:
-  n_trees: 411
+  max_trees: 5000
+  early_stopping: 100
   learning_rate: 0.1
   num_leaves: 63
   min_data_in_leaf: 50
