@@ -352,7 +352,7 @@ def run(con, cfg, split, model_dir):
 def load_tuning_data(cfg):
     """train_enc and tune_enc ready for `fit`, with the start_rtt transformations fitted on train_enc."""
     meta = data.load_meta()
-    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta)
+    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta, cfg.get("train_size"))
     _, X_tu, rtt_tu, y_tu = b2_linear.load("tune_enc", meta)
     mu, sigma = b2_linear.rtt_transform(rtt_tr)
     s_lin = float(np.quantile(rtt_tr, cfg["lin_quantile"])) if cfg["lin_rtt"] else None
@@ -371,8 +371,6 @@ def tune(cfg, settings):
     """Train on train_enc and evaluate on tune_enc after every epoch, with early stopping.
 
     settings (the `tuning: b3:` block of the config):
-        max_epochs  length of the cosine schedule and maximum number of epochs (default: cfg epochs)
-        patience    stop after this many epochs without improvement of the tune MAE (default 5)
         seeds       one training per seed (default: [cfg seed])
         out_dir     set by flowtok.tune: where the best checkpoint of each seed is saved
 
@@ -423,23 +421,24 @@ def tune(cfg, settings):
 def hpo_objective(cfg, settings):
     """Build the objective of the hyperparameter search; the data are loaded once, here.
 
-    settings (the `hpo` block of the config): max_epochs (length of the cosine schedule),
-    patience (default: max_epochs, i.e. the full schedule), seed.
-    Returns objective(params, report=None) -> (tune MAE at the last epoch, history):
+    Every trial is trained like the final model: on train_enc, with early stopping on tune_enc
+    (max_epochs and patience from the b3 block of the config, unless the `hpo` block sets them).
+    settings (the `hpo` block of the config): max_epochs, patience, seed.
+    Returns objective(params, report=None) -> (best tune MAE, history):
     params are the hyperparameters proposed by Optuna, report is passed to `fit` as on_epoch.
     """
     cfg = {**DEFAULTS, **cfg}
     print("  loading train_enc and tune_enc ...", flush=True)
     d = load_tuning_data(cfg)
-    max_epochs = int(settings.get("max_epochs", cfg["epochs"]))
-    patience = int(settings.get("patience", max_epochs))
+    max_epochs = int(settings.get("max_epochs", cfg["max_epochs"]))
+    patience = int(settings.get("patience", cfg["patience"]))
     seed = int(settings.get("seed", cfg["seed"]))
 
     def objective(params, report=None):
         params = dict(params)
         if isinstance(params.get("hidden"), int):  # Optuna proposes a width; the model wants a list
             params["hidden"] = [params["hidden"]]
-        run_cfg = {**cfg, **params, "epochs": max_epochs, "seed": seed}
+        run_cfg = {**cfg, **params, "max_epochs": max_epochs, "seed": seed}
         names = table_names(d["meta"], run_cfg["shared_tables"])
         _, history = fit(
             d["X"],
@@ -453,6 +452,7 @@ def hpo_objective(cfg, settings):
             patience=patience,
             on_epoch=report,
         )
-        return history[-1]["tune_mae"], history  # last epoch, as in the final model
+        best = min(history, key=lambda r: r["tune_mae"])
+        return best["tune_mae"], history  # best epoch, as in the final model
 
     return objective
