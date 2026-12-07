@@ -269,6 +269,7 @@ early (pruning). The search space and the settings are in the `hpo` block of the
 ```bash
 uv run python -m flowtok.hpo configs/b3_hpo_smoke.yaml --n-trials 3   # 3 epochs, a few minutes: check the setup
 uv run python -m flowtok.hpo configs/b3_hpo.yaml --n-trials 20        # the real search (50 epochs per trial)
+uv run python -m flowtok.hpo configs/b4_hpo.yaml --n-trials 50   # B4: ~25 min on a laptop
 ```
 
 The study is stored in `results/tuning/<name>/optuna.log`: running the same command again adds
@@ -346,11 +347,13 @@ FNAL, missing site, ambiguous orientation and flows longer than one minute.
 | B1 median per (server, client) L2 prefix pair | 2.209 | 47.23 | 5.377 | 4.861 | 23.07 |
 | B2 linear | 1.979 | 47.22 | 5.271 | 4.606 | 23.05 |
 | B3 MLP | 1.863 | 47.15 | 4.904 | 4.597 | 22.65 |
-| B4 LightGBM | 1.903 | 47.13 | 5.290 | 4.578 | 23.29 |
+| B4 LightGBM | 1.873 | 47.08 | 4.895 | 4.589 | 23.04 |
 
 B2, B3 and B4: mean over seeds 0, 1, 2, trained on `train_enc` with early stopping on `tune_enc`
 (no refit on train + tune). Seed spread of the MAE: B2 < 0.001, B3 0.031, B4 0.007.
 Results over 10 seeds for all models will follow.
+B4 uses the parameters found by Optuna (`configs/b4_hpo.yaml`, 50 trials, best trial in
+`results/tuning/b4_hpo/optuna_trials.csv`); B3 is not tuned yet.
 
 ## Repository layout
 

@@ -1,0 +1,17 @@
+# Hyperparameter search for B4 with Optuna on tune_enc (same protocol as B3)
+name: b4_hpo
+models: [b4]
+b4: {seed: 0, max_trees: 5000, early_stopping: 100}   # every trial is trained like the final model
+hpo:
+  model: b4
+  seed: 0                   # seed of every training (feature_fraction sampling)
+  sampler_seed: 0           # seed of Optuna's proposals
+  report_every: 25          # trees between two reports to the pruner
+  prune_after_trials: 5
+  prune_after_epochs: 100   # for B4 these are trees: no pruning in the first 100 trees
+  search_space:
+    learning_rate: {type: float, low: 0.02, high: 0.2, log: true}
+    num_leaves: {type: int, low: 15, high: 255, log: true}
+    min_data_in_leaf: {type: int, low: 20, high: 2000, log: true}
+    feature_fraction: {type: float, low: 0.5, high: 1.0}
+    lambda_l2: {type: float, low: 1.0e-3, high: 10.0, log: true}

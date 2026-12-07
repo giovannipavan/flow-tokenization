@@ -204,3 +204,52 @@ def tune(cfg, tuning):
         print(f"    {row}")
         rows.append(row)
     return pd.DataFrame(rows).sort_values("tune_mae").reset_index(drop=True)
+
+
+# =============================================================================
+# Objective for the hyperparameter search (used by flowtok.hpo)
+# =============================================================================
+
+
+def hpo_objective(cfg, settings):
+    """Build the objective of the hyperparameter search; the data are prepared once, here.
+
+    Every trial is trained like the final model: on train_enc, trees are added until the tune MAE
+    has not improved for `early_stopping` trees (at most `max_trees`); the score is the best tune
+    MAE. settings (the `hpo` block of the config): max_trees, early_stopping, report_every (trees
+    between two reports to the pruner, default 25), seed.
+    Returns objective(params, report=None) -> (best tune MAE, history). In the history "epoch" is
+    the number of trees, so flowtok.hpo logs best_epoch and stopped_epoch as numbers of trees.
+    """
+    cfg = {**DEFAULTS, **cfg}
+    meta = data.load_meta()
+    print("  loading and preparing train_enc and tune_enc ...", flush=True)
+    d_train = dataset(data.load_encoded("train_enc", meta, cfg.get("train_size")), meta)
+    d_tune = dataset(data.load_encoded("tune_enc", meta), meta, reference=d_train)
+    max_trees = int(settings.get("max_trees", cfg["max_trees"]))
+    early_stopping = int(settings.get("early_stopping", cfg["early_stopping"]))
+    report_every = int(settings.get("report_every", 25))
+    seed = int(settings.get("seed", cfg["seed"]))
+
+    def objective(params, report=None):
+        history = []
+
+        def log_tree(env):  # called by LightGBM after every tree
+            tree = env.iteration + 1
+            tune_mae = env.evaluation_result_list[0][2]  # ("tune", "l1", value, higher_better)
+            history.append({"epoch": tree, "tune_mae": tune_mae})
+            if report is not None and tree % report_every == 0:
+                report(tree, history[-1])  # Optuna pruning; may raise to stop the training
+
+        lgb.train(
+            lgb_params({**cfg, **params, "seed": seed}),
+            d_train,
+            num_boost_round=max_trees,
+            valid_sets=[d_tune],
+            valid_names=["tune"],
+            callbacks=[lgb.early_stopping(early_stopping, verbose=False), log_tree],
+        )
+        best = min(history, key=lambda r: r["tune_mae"])
+        return best["tune_mae"], history
+
+    return objective

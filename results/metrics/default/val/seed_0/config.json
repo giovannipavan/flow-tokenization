@@ -14,7 +14,6 @@
     9
   ],
   "models": [
-    "b2",
     "b4"
   ],
   "save_predictions": false,
@@ -35,9 +34,11 @@
   "b4": {
     "max_trees": 5000,
     "early_stopping": 100,
-    "learning_rate": 0.1,
-    "num_leaves": 63,
-    "min_data_in_leaf": 50,
+    "learning_rate": 0.0605,
+    "num_leaves": 173,
+    "min_data_in_leaf": 62,
+    "feature_fraction": 0.878,
+    "lambda_l2": 0.0209,
     "min_data_per_group": 50,
     "cat_smooth": 10,
     "max_cat_threshold": 32,
