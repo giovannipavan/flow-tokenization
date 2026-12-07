@@ -48,7 +48,8 @@ DEFAULTS = {
     "init": "he",  # "he" (Kaiming normal) or "default" (PyTorch default) for the hidden layers
     "lr": 3e-3,  # initial learning rate of Adam, decayed to ~0 with a cosine schedule
     "weight_decay": 0.0,  # AdamW decoupled weight decay (0 = same as Adam)
-    "epochs": 50,
+    "max_epochs": 50,  # maximum number of epochs and length of the cosine schedule
+    "patience": 10,  # stop after this many epochs without improvement of the tune MAE
     "batch": 4096,
     "clip": True,  # prediction >= -start_rtt
     "seed": 0,
@@ -154,9 +155,9 @@ def fit(
     n_check=500_000,
     print_every=5,
 ):
-    """Train the MLP (AdamW, L1 loss, cosine schedule over cfg["epochs"] epochs).
+    """Train the MLP (AdamW, L1 loss, cosine schedule over cfg["max_epochs"] epochs.
 
-    Without tune_data: train for exactly cfg["epochs"] epochs and keep the last model (final model).
+    Without tune_data: train for exactly cfg["max_epochs"] epochs and keep the last model (final model).
     With tune_data = (X_tune, x_tune, y_tune): after every epoch compute the MAE on a fixed sample
     of n_check training flows and on the tune set, keep the weights of the epoch with the lowest
     tune MAE (saved to `checkpoint` if given) and stop after `patience` epochs without improvement.
@@ -178,7 +179,7 @@ def fit(
     opt = torch.optim.AdamW(
         model.parameters(), lr=cfg["lr"], weight_decay=float(cfg["weight_decay"])
     )
-    epochs = int(cfg["epochs"])
+    epochs = int(cfg["max_epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
     Xt = torch.from_numpy(X).long().to(dev)  # the whole training set, once
@@ -270,7 +271,7 @@ def run(con, cfg, split, model_dir):
     initial = float(np.median(y_tt))  # untrained model = B0
 
     print(
-        f"  training for {int(cfg['epochs'])} epochs on {len(y_tt):,} flows "
+        f"  training for {int(cfg['max_epochs'])} epochs on {len(y_tt):,} flows "
         f"(device: {device()}, seed {cfg['seed']}) ...",
         flush=True,
     )
@@ -344,13 +345,13 @@ def tune(cfg, settings):
     x_tu = numeric_inputs(rtt_tu, mu, sigma, s_lin)
     initial = float(np.median(y_tr))  # untrained model = median of train_enc
 
-    max_epochs = int(settings.get("max_epochs", cfg["epochs"]))
-    patience = int(settings.get("patience", 5))
+    max_epochs = int(cfg["max_epochs"])  # same settings as the final model (block b3 of the config)
+    patience = int(cfg["patience"])
     out_dir = settings.get("out_dir")
 
     rows = []
     for seed in settings.get("seeds", [cfg["seed"]]):
-        run_cfg = {**cfg, "seed": int(seed), "epochs": max_epochs}
+        run_cfg = {**cfg, "seed": int(seed)}
         checkpoint = Path(out_dir) / f"b3_seed{seed}_best.pt" if out_dir else None
         print(f"\n  seed {seed}: up to {max_epochs} epochs, patience {patience}", flush=True)
         _, history = fit(

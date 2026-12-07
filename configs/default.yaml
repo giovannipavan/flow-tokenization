@@ -37,7 +37,8 @@ b3:
   lin_quantile: 0.99
   init: he
   lr: 0.003
-  epochs: 50
+  max_epochs: 50
+  patience: 10
   batch: 4096
   clip: true
   seed: 0

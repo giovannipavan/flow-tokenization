@@ -1,9 +1,0 @@
-# Training curves of B3 on tune_enc over the full cosine schedule (no early stopping): 50 epochs
-name: b3_epochs50_full
-split: val
-models: [b3]
-save_predictions: false
-b3:
-  seed: 0
-tuning:
-  b3: {max_epochs: 50, patience: 50, seeds: [0, 1, 2]}
