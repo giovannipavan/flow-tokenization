@@ -53,6 +53,7 @@ DEFAULTS = {
     "batch": 4096,
     "clip": True,  # prediction >= -start_rtt
     "seed": 0,
+    "train_size": None,  # None: train_enc; integer or "all": nested sample (data.load_encoded)
 }
 
 
@@ -255,7 +256,7 @@ def run(con, cfg, split, model_dir):
     names = table_names(meta, cfg["shared_tables"])
 
     print(f"  loading train_enc, tune_enc and {split}_enc ...", flush=True)
-    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta)
+    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta, cfg.get("train_size"))
     _, X_tu, rtt_tu, y_tu = b2_linear.load("tune_enc", meta)
     row_ev, X_ev, rtt_ev, _ = b2_linear.load(f"{split}_enc", meta)
 

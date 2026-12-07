@@ -62,19 +62,20 @@ def parse_args():
         "--input",
         type=Path,
         default=paths.DATA_DIR / "flows.parquet",
-        help="raw flows (default: data/student_dataset/flows.parquet)",
+        help="raw flows (default: <data dir>/student_dataset/flows.parquet; "
+        "<data dir> = $FLOWTOK_DATA_DIR if set, else data/)",
     )
     parser.add_argument(
         "--splits",
         type=Path,
         default=paths.DATA_DIR / "splits.json",
-        help="split boundaries (default: data/student_dataset/splits.json)",
+        help="split boundaries (default: <data dir>/student_dataset/splits.json)",
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=paths.PREPARED,
-        help="output file (default: data/student_dataset/flows_prepared.parquet)",
+        help="output file (default: <data dir>/student_dataset/flows_prepared.parquet)",
     )
     parser.add_argument(
         "--overwrite", action="store_true", help="replace the output file if it already exists"

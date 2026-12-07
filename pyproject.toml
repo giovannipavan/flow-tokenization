@@ -21,6 +21,7 @@ dependencies = [
     # Plots
     "matplotlib>=3.7",
     "pyyaml>=6.0.4",
+    "scipy>=1.17.1",
 ]
 
 # Tools needed only to develop the code (installed by `uv sync`, not by the package itself).

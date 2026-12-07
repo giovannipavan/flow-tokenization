@@ -15,5 +15,6 @@
   "identifier": "L2",
   "orientation": "server_client",
   "min_flows": 1000,
-  "global_median": 4.397999999999996
+  "global_median": 4.397999999999996,
+  "date": "2026-11-23 09:33"
 }
