@@ -69,10 +69,13 @@ def run_dirs(cfg):
 
 
 def model_config(cfg, m):
-    """Config block of model m, with the seed of this run if the model uses a seed."""
+    """Config block of model m, with the seed and the training size of this run if the model uses them."""
     block = dict(cfg.get(m, {}))
-    if cfg["seed"] is not None and "seed" in getattr(models.get(m), "DEFAULTS", {}):
+    defaults = getattr(models.get(m), "DEFAULTS", {})
+    if cfg["seed"] is not None and "seed" in defaults:
         block["seed"] = cfg["seed"]
+    if cfg.get("train_size") is not None and "train_size" in defaults:
+        block["train_size"] = cfg["train_size"]
     return block
 
 
@@ -137,6 +140,7 @@ def run_model(cfg, m):
     summary = {
         **{k: float(overall[k]) for k in evaluation.METRICS},
         "seed": cfg["seed"],
+        "train_size": cfg.get("train_size"),
         "git_commit": git_commit(),
         "n_flows": int(overall["n"]),
         "robust_rmse_thresholds": thresholds,
@@ -184,7 +188,10 @@ def main():
     name, split = cfg["name"], cfg["split"]
     if not cfg["models"]:
         raise SystemExit('No models to run: add a "models" list to the config.')
-    print(f"Run '{name}' | split: {split} | models: {cfg['models']} | seed: {cfg['seed']}")
+    print(
+        f"Run '{name}' | split: {split} | models: {cfg['models']} | seed: {cfg['seed']}"
+        f" | train_size: {cfg['train_size'] or 'train_enc'}"
+    )
     if split == "test":
         print("\n" + "!" * 78)
         print("  WARNING: evaluating on the TEST split. Use it once, at the end of the project,")
