@@ -136,7 +136,7 @@ split: val
 seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]   # used with --seed-index (one job per seed)
 models: [b0, b1, b2, b3, b4]
 b1: {identifier: L2, orientation: server_client, min_flows: 1000}
-b2: {lambda: 1.0e-5, epochs: 5, lr: 0.01, gamma: 0.5, batch: 4096, seed: 0}
+b2: {lambda: 1.0e-5, max_epochs: 8, patience: 3, lr: 0.01, gamma: 0.5, batch: 4096, seed: 0}
 b3:
   d: 8
   hidden: [256]
@@ -151,7 +151,8 @@ b3:
   clip: true
   seed: 0
 b4:
-  n_trees: 411
+  max_trees: 5000
+  early_stopping: 100
   learning_rate: 0.1
   num_leaves: 63
   min_data_in_leaf: 50
@@ -233,9 +234,14 @@ from the other model only. Runs without a seed (`seed = default`) are not used b
 uv run python -m flowtok.tune configs/default.yaml
 ```
 
-It writes one table per model to `results/tuning/<name>/`; the chosen values are then copied
-by hand into the config (for B2 `best_epoch` becomes `epochs`, for B4 `best_trees` becomes
-`n_trees`).
+It writes one table per model to `results/tuning/<name>/`; the chosen values (B2: `lambda`; B4: the grid parameters) are then copied by hand into the config. The number of epochs (B2) and of trees (B4) is not copied: every run chooses it again by
+early stopping on `tune_enc`.
+
+**Training protocol.** All trained models (B2, B3, B4) are trained on `train_enc` only; `tune_enc`
+is used only to choose when to stop: the best epoch for B2 and B3, the best number of trees for B4
+(`best_trees`). There is no refit on train + tune. Each run writes its history next to the metrics
+(`<model>_history.csv`: tune MAE per epoch, or per tree for B4), and the json records the best and
+the stopping point (`best_epoch`/`stopped_epoch`, `best_trees`/`stopped_trees`).
 
 **Training of B3 (early stopping on tune).** B3 is trained on `train_enc` only. After every epoch
 the MAE on `tune_enc` is computed; the weights of the best epoch are kept, and training stops after
@@ -320,13 +326,12 @@ FNAL, missing site, ambiguous orientation and flows longer than one minute.
 |---|---|---|---|---|---|
 | B0 global median | 3.298 | 47.29 | 5.812 | 4.510 | 23.55 |
 | B1 median per (server, client) L2 prefix pair | 2.209 | 47.23 | 5.377 | 4.861 | 23.07 |
-| B2 linear model | 1.966 | 47.22 | 5.264 | 4.599 | 23.03 |
+| B2 linear | 1.979 | 47.22 | 5.271 | 4.606 | 23.05 |
 | B3 MLP | 1.863 | 47.15 | 4.904 | 4.597 | 22.65 |
-| B4 LightGBM | 1.829 | 47.06 | 4.927 | 4.561 | 22.62 |
+| B4 LightGBM | 1.903 | 47.13 | 5.290 | 4.578 | 23.29 |
 
-B3: mean over seeds 0, 1, 2 (MAE 1.835 to 1.897), trained on `train_enc` with early stopping on
-`tune_enc` and the best checkpoint restored. B2 and B4 still use the previous protocol (refit on
-train + tune), so they are not yet directly comparable with B3; they will be aligned in a separate PR.
+B2, B3 and B4: mean over seeds 0, 1, 2, trained on `train_enc` with early stopping on `tune_enc`
+(no refit on train + tune). Seed spread of the MAE: B2 < 0.001, B3 0.031, B4 0.007.
 Results over 10 seeds for all models will follow.
 
 ## Repository layout
