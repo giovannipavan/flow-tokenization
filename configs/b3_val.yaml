@@ -1,7 +1,0 @@
-name: b3
-split: val
-models:
-- b3
-save_predictions: false
-b3:
-  seed: 0

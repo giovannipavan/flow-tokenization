@@ -1,10 +1,10 @@
 """Hyperparameter search on the tune set (tune_enc), never on validation.
 
-Usage:  python -m flowtok.tune configs/default.json
+Usage:  uv run python -m flowtok.tune configs/<config>.yaml
 
-Runs the search of every model listed in cfg["tuning"] (B2: lambda grid; B4: grid over
-LightGBM parameters) and writes one table per model in results/tuning/<name>/.
-The chosen values are then copied by hand into the config.
+Runs the search of every model listed in cfg["tuning"] (B2: lambda grid; B3: training curves
+with early stopping; B4: grid over LightGBM parameters) and writes one table per model in
+results/tuning/<name>/. The chosen values are then copied by hand into the config.
 """
 
 import argparse
@@ -29,9 +29,14 @@ def main():
         if not hasattr(module, "tune"):
             raise SystemExit(f"Model '{m}' has no hyperparameter search.")
         print(f"\n=== tuning {m} ===")
-        table = module.tune(cfg.get(m, {}), settings)
+        table = module.tune(cfg.get(m, {}), {**settings, "out_dir": str(out_dir)})
         table.to_csv(out_dir / f"{m}.csv", index=False)
-        print(table.to_string(index=False))
+        if (
+            len(table) <= 30
+        ):  # small grids (B2, B4): show them; long tables (B3 curves): only the file
+            print(table.to_string(index=False))
+        else:
+            print(f"  {len(table)} rows saved to {out_dir / f'{m}.csv'}")
     print(f"\nTables in {out_dir}")
 
 
