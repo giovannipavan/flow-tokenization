@@ -64,3 +64,14 @@ def register_encoded(con):
             )
             found.append(name)
     return found
+
+
+TUNE_FRACTION = 0.9  # the tune set starts after the first 90 % of training flows (in time order)
+
+
+def tune_cutoff(con, table):
+    """Start of the tune period (epoch seconds): TUNE_FRACTION quantile of t_start over the
+    training flows of `table`. Everything fitted on "train" uses only the flows before it."""
+    return con.execute(f"""
+        SELECT quantile_disc(epoch(t_start), {TUNE_FRACTION}) FROM {table} WHERE split = 'train'
+    """).fetchone()[0]
