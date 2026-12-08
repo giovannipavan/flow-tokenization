@@ -80,6 +80,13 @@ def parse_args():
     parser.add_argument(
         "--overwrite", action="store_true", help="replace the output file if it already exists"
     )
+    parser.add_argument(
+        "--ports-from",
+        type=Path,
+        default=None,
+        help="preparation_config.json of a training run: reuse its named service ports instead "
+        "of fitting them (to prepare new flows for a model that is already trained)",
+    )
     parser.add_argument("--threads", type=int, default=8, help="DuckDB threads (default 8)")
     parser.add_argument("--memory", default="8GB", help="DuckDB memory limit (default 8GB)")
     return parser.parse_args()
@@ -172,7 +179,12 @@ def fit_service_ports(con, cutoff, n_min=N_THRESHOLD, table="flows_clean"):
         in_range |= candidates["port"].between(low, high)
     named = candidates.loc[~in_range, "port"].astype(int).tolist()
     print(f"Candidate ports: {len(candidates)} | named service ports: {len(named)}")
+    return define_port_macros(con, named)
 
+
+def define_port_macros(con, named):
+    """SQL macros is_service, service_port_cat and port_band for a given list of named ports
+    (fitted by fit_service_ports, or frozen from the preparation_config.json of a training run)."""
     # SQL pieces: "x IN (443, 1094, ...)" and "x BETWEEN 20000 AND 24999 OR ..."
     named_sql = ", ".join(map(str, named)) if named else "NULL"  # IN (NULL) is never true
     ranges_sql = " OR ".join(f"x BETWEEN {low} AND {high}" for low, high in SERVICE_PORT_RANGES)
@@ -337,10 +349,17 @@ def main():
     print("\n[2/4] IP prefixes")
     register_ip_map(con)
 
-    print("\n[3/4] Service ports (fitted on train, before the tune cutoff)")
-    cutoff = db.tune_cutoff(con, "flows_clean")
-    print(f"Tune cutoff: {pd.to_datetime(cutoff, unit='s', utc=True)}")
-    named = fit_service_ports(con, cutoff)
+    if args.ports_from:
+        print(f"\n[3/4] Service ports (frozen, from {args.ports_from})")
+        with open(args.ports_from) as f:
+            frozen = json.load(f)
+        named = define_port_macros(con, frozen["named_service_ports"])
+        cutoff = frozen.get("tune_start_epoch")  # cutoff of the training run, kept for reference
+    else:
+        print("\n[3/4] Service ports (fitted on train, before the tune cutoff)")
+        cutoff = db.tune_cutoff(con, "flows_clean")
+        print(f"Tune cutoff: {pd.to_datetime(cutoff, unit='s', utc=True)}")
+        named = fit_service_ports(con, cutoff)
 
     print("\n[4/4] Writing flows_prepared")
     register_prepared_view(con)
@@ -358,7 +377,7 @@ def main():
             {
                 "_note": "Choices fitted on the training flows before the tune cutoff only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
                 "N_threshold": N_THRESHOLD,
-                "tune_start_epoch": float(cutoff),
+                "tune_start_epoch": None if cutoff is None else float(cutoff),
                 "named_service_ports": named,
                 "service_port_ranges": [list(r) for r in SERVICE_PORT_RANGES],
                 "linux_ephemeral_range": list(EPHEMERAL_RANGE),
