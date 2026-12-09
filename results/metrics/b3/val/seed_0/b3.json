@@ -1,27 +1,29 @@
 {
-  "mae": 1.8964704203849643,
-  "rmse": 47.257530340152265,
-  "rmse_robust": 5.241919584755302,
-  "p90_abs": 4.579828565597536,
-  "p99_abs": 22.828457464752237,
+  "mae": 1.8445584254285683,
+  "rmse": 47.174858433020596,
+  "rmse_robust": 4.71942317472699,
+  "p90_abs": 4.6529186878204385,
+  "p99_abs": 22.284100161876708,
   "seed": 0,
-  "git_commit": "d13baa2",
+  "train_size": null,
+  "git_commit": "2e3b87f",
+  "date": "2026-12-08 23:15",
   "n_flows": 10069254,
   "robust_rmse_thresholds": [
     -184.23263,
     58.82300000000002
   ],
   "model": "B3 MLP (L1)",
-  "n_params": 38049,
-  "train_time_s": 124.4,
+  "n_params": 37801,
+  "train_time_s": 104.0,
   "n_train_flows": 3000316,
   "n_tune_flows": 1000351,
-  "best_epoch": 18,
-  "stopped_epoch": 28,
-  "best_tune_mae": 1.5592784881591797,
+  "best_epoch": 15,
+  "stopped_epoch": 25,
+  "best_tune_mae": 1.5279449224472046,
   "device": "cpu",
   "s_lin": 251.27000427246094,
-  "n_clipped": 337,
+  "n_clipped": 569,
   "d": 8,
   "hidden": [
     256
@@ -35,6 +37,5 @@
   "max_epochs": 50,
   "patience": 10,
   "batch": 4096,
-  "clip": true,
-  "date": "2026-12-07 14:25"
+  "clip": true
 }

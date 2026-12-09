@@ -1,9 +1,13 @@
 {
-  "mae": 3.297829562050785,
-  "rmse": 47.2889735749248,
-  "rmse_robust": 5.811649574403643,
+  "mae": 3.297829562050761,
+  "rmse": 47.28897357492612,
+  "rmse_robust": 5.811649574403692,
   "p90_abs": 4.509999999999991,
   "p99_abs": 23.552000000000007,
+  "seed": null,
+  "train_size": null,
+  "git_commit": "2e3b87f",
+  "date": "2026-12-08 23:12",
   "n_flows": 10069254,
   "robust_rmse_thresholds": [
     -184.23263,
@@ -11,7 +15,6 @@
   ],
   "model": "B0 global median",
   "n_params": 1,
-  "train_time_s": 1.4,
-  "train_median": 4.397999999999996,
-  "date": "2026-11-22 23:21"
+  "train_time_s": 1.5,
+  "train_median": 4.397999999999996
 }
