@@ -159,7 +159,7 @@ def fit_service_ports(con, cutoff, n_min=N_THRESHOLD, table="flows_clean"):
             FROM {table} WHERE split = 'train' AND epoch(t_start) < {cutoff} GROUP BY 1
             UNION ALL
             SELECT "meta.src_port", COUNT(*)
-            FROM flows_clean WHERE split = 'train' GROUP BY 1
+            FROM {table} WHERE split = 'train' AND epoch(t_start) < {cutoff} GROUP BY 1
         )
         WHERE port < {EPHEMERAL_RANGE[0]}
         GROUP BY port

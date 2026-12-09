@@ -44,3 +44,13 @@ def test_vocabularies_ignore_tune_flows():
     ]
     assert fitted[0] == fitted[1]
     assert fitted[0][0] == {"application": {"xrootd": 4}}  # "http": 1 flow before the cutoff
+
+
+def test_source_ports_ignore_tune_flows():
+    """Same check on the source-port side: in tune, port 5000 appears as the source port."""
+    con = make_con(BEFORE)
+    con.executemany(
+        "INSERT INTO flows_clean VALUES (to_timestamp(?), 'train', 50000, ?, 'http')",
+        [(CUTOFF + 10, 5000)] * 5,
+    )
+    assert build_prepared.fit_service_ports(con, CUTOFF, n_min=N_MIN) == [443]
