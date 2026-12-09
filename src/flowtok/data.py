@@ -1,6 +1,7 @@
 """Loading of the encoded sets (data/encoded/) for the models that use them (B2, B4)."""
 
 import json
+import math
 
 import numpy as np
 import pandas as pd
@@ -37,7 +38,14 @@ def train_hash_threshold(train_size, meta):
         raise ValueError(
             f"train_size must be 'all' or an integer between 1 and {n_first:,}, not {train_size!r}"
         )
-    return round(train_size / n_first * HASH_BUCKETS)
+    threshold = round(train_size / n_first * HASH_BUCKETS)
+    if threshold == 0:
+        min_size = math.ceil(n_first / HASH_BUCKETS)  # one hash bucket
+        raise ValueError(
+            f"train_size={train_size:,} selects no flow: with {n_first:,} training flows one hash "
+            f"bucket holds about {min_size:,} flows. Increase train_size to at least {min_size:,}."
+        )
+    return threshold
 
 
 def load_encoded(name, meta=None, train_size=None):
