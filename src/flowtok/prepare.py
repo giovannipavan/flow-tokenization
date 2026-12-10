@@ -39,7 +39,7 @@ from flowtok import db, paths
 N_MIN = 1000  # minimum number of training flows for a value to get its own code
 N_TRAIN = 3_000_000  # target size of train_enc
 N_TUNE = 1_000_000  # target size of tune_enc
-TUNE_FRACTION = 0.9  # the tune set starts after the first 90 % of training flows (in time order)
+TUNE_FRACTION = db.TUNE_FRACTION  # defined in db.py, shared with build_prepared
 
 ENCODE_TEST = False  # True only at the end of the project, to evaluate on the test split
 
@@ -102,12 +102,15 @@ def check_nulls(con):
     print("NULL check: no NULL in the columns used.")
 
 
-def build_vocabularies(con):
-    """For each vocabulary: values with >= N_MIN training flows -> codes from 4, by frequency."""
+def build_vocabularies(con, cutoff, n_min=N_MIN, vocab_columns=VOCAB_COLUMNS, table="fp"):
+    """For each vocabulary: values with >= n_min training flows before the tune cutoff -> codes
+    from 4, by frequency. Values seen only after the cutoff are not in `seen` (-> UNK)."""
     vocab, seen = {}, {}
-    for name, columns in VOCAB_COLUMNS.items():
+    for name, columns in vocab_columns.items():
         parts = [
-            f"SELECT CAST({c} AS VARCHAR) AS value FROM fp WHERE split = 'train'" for c in columns
+            f"SELECT CAST({c} AS VARCHAR) AS value FROM {table} "
+            f"WHERE split = 'train' AND epoch(t_start) < {cutoff}"
+            for c in columns
         ]
         counts = con.execute(f"""
             SELECT value, COUNT(*) AS n
@@ -116,11 +119,11 @@ def build_vocabularies(con):
             ORDER BY n DESC, value          -- ties broken alphabetically: deterministic
         """).df()
 
-        frequent = counts.loc[(counts["n"] >= N_MIN) & (counts["value"] != "MISSING"), "value"]
+        frequent = counts.loc[(counts["n"] >= n_min) & (counts["value"] != "MISSING"), "value"]
         vocab[name] = {v: i + 4 for i, v in enumerate(frequent)}
         seen[name] = set(counts["value"])
         print(
-            f"  {name:22s} values in train: {len(counts):6d} | with >= {N_MIN} flows: {len(vocab[name]):5d}"
+            f"  {name:22s} values in train: {len(counts):6d} | with >= {n_min} flows: {len(vocab[name]):5d}"
         )
     return vocab, seen
 
@@ -169,11 +172,8 @@ def encoded_query(condition, extra_columns=()):
     """
 
 
-def split_conditions(con):
+def split_conditions(con, tune_start):
     """Tune boundary and SQL conditions of the three sets."""
-    tune_start = con.execute(f"""
-        SELECT quantile_disc(epoch(t_start), {TUNE_FRACTION}) FROM fp WHERE split = 'train'
-    """).fetchone()[0]
 
     n_first, n_last = con.execute(f"""
         SELECT COUNT(*) FILTER (WHERE epoch(t_start) <  {tune_start}),
@@ -247,7 +247,7 @@ def quality_checks(con, vocab, set_names):
         tables.append(con.execute(" UNION ALL ".join(parts)).df())
     quality = pd.concat(tables, ignore_index=True)
 
-    # "Frequent" codes (>= N_MIN in the full train split) that never appear in train_enc:
+    # "Frequent" codes (>= N_MIN in train before the tune cutoff) that never appear in train_enc:
     # the model has no example to learn their coefficient / embedding.
     f_train = (ENC_DIR / "train_enc.parquet").as_posix()
     without_examples = {}
@@ -279,15 +279,16 @@ def main():
     print("\n[1/7] NULL check")
     check_nulls(con)
 
-    print("\n[2/7] Vocabularies (on the full train split)")
-    vocab, seen = build_vocabularies(con)
+    print("\n[2/7] Vocabularies (training flows before the tune cutoff)")
+    tune_start = db.tune_cutoff(con, "fp")
+    vocab, seen = build_vocabularies(con, tune_start)
 
     print("\n[3/7] Value map")
     map_df = build_value_map(con, vocab, seen)
     map_df.to_parquet(ENC_DIR / "value_map.parquet", index=False)
 
     print("\n[4/7] Tune boundary and samples")
-    conditions, tune_info = split_conditions(con)
+    conditions, tune_info = split_conditions(con, tune_start)
 
     print("\n[5/7] Writing the encoded sets")
     rows = write_sets(con, conditions)
