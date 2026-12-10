@@ -328,9 +328,11 @@ results/
 Metrics are small and shared through git; models and predictions are large and can be
 regenerated, so they stay local. Each run writes in its own `<name>/<split>/` folder, so a
 run never overwrites another one, and runs with different seeds go to different `seed_<k>`
-folders; running the same config with the same seed again replaces its own files. `summary.csv` is rebuilt
-from all metric files at the end of every run (or with `uv run python -m flowtok.summarize`), so
-it is safe when many jobs finish at the same time.
+folders; running the same config with the same seed again replaces its own files. `summary.csv`
+is not written by `run_baselines`: when all jobs have finished (in parallel or
+one after another), rebuild it once with `uv run python -m flowtok.summarize`. Rebuilding it at
+the end of every job was not safe with parallel jobs: a job could read the metrics folder
+before another one had finished and then overwrite the summary with an older version.
 
 
 **Metrics** (in ms): MAE (primary), RMSE, robust RMSE (only flows whose `delta_rtt` lies

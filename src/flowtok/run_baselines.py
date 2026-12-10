@@ -23,7 +23,7 @@ from datetime import datetime
 
 import numpy as np
 
-from flowtok import config, data, db, evaluation, models, paths, summarize
+from flowtok import config, data, db, evaluation, models, paths
 
 
 def parse_args(argv=None):
@@ -195,9 +195,11 @@ def main():
             failed.append(m)
 
     print(f"\nMetrics in {metrics_dir}")
-    table = summarize.rebuild()  # summary.csv rebuilt from all metric files
-    print(f"Summary ({paths.SUMMARY_FILE}):")
-    print(table[(table["run"] == name) & (table["split"] == split)].to_string(index=False))
+    # summary.csv is not rebuilt here: parallel jobs would overwrite each other (issue #14)
+    print(
+        f"{paths.SUMMARY_FILE} not updated. When all jobs have finished, rebuild it once with:\n"
+        "  uv run python -m flowtok.summarize"
+    )
     if failed:
         raise SystemExit(f"\nModels that did not finish: {failed}")
 

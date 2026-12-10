@@ -7,7 +7,7 @@ Steps:
     1. clean     drop flows with start_rtt = 0 or end_rtt = 0 (failed RTT readings) and assign
                  each flow to train / val / test with the boundaries in splits.json
     2. prefixes  IPv4/IPv6 network prefixes of every IP address (levels L1, L2, L3)
-    3. ports     service ports fitted on the TRAIN split only: ports below 32768 seen in at least
+    3. ports     service ports fitted on the TRAIN flows before the tune cutoff only: ports below 32768 seen in at least
                  N_THRESHOLD training flows, plus two fixed ranges (dCache WAN, IN2P3 pools)
     4. write     orientation (client -> server or server -> client), server/client columns,
                  port categories; the result is written to flows_prepared.parquet, and the
@@ -149,20 +149,21 @@ def register_ip_map(con):
     print(f"Distinct IPs: {len(ip_map):,} | not valid: {int(ip_map['version'].isna().sum())}")
 
 
-def fit_service_ports(con):
-    """Step 3. Named service ports, fitted on the training split only. Defines the SQL macros."""
+def fit_service_ports(con, cutoff, n_min=N_THRESHOLD, table="flows_clean"):
+    """Step 3. Named service ports, fitted on the training flows before the tune cutoff only.
+    Defines the SQL macros."""
     candidates = con.execute(f"""
         SELECT port, SUM(n) AS n
         FROM (
             SELECT "meta.dst_port" AS port, COUNT(*) AS n
-            FROM flows_clean WHERE split = 'train' GROUP BY 1
+            FROM {table} WHERE split = 'train' AND epoch(t_start) < {cutoff} GROUP BY 1
             UNION ALL
             SELECT "meta.src_port", COUNT(*)
-            FROM flows_clean WHERE split = 'train' GROUP BY 1
+            FROM {table} WHERE split = 'train' AND epoch(t_start) < {cutoff} GROUP BY 1
         )
         WHERE port < {EPHEMERAL_RANGE[0]}
         GROUP BY port
-        HAVING SUM(n) >= {N_THRESHOLD}
+        HAVING SUM(n) >= {n_min}
         ORDER BY n DESC
     """).df()
 
@@ -336,8 +337,10 @@ def main():
     print("\n[2/4] IP prefixes")
     register_ip_map(con)
 
-    print("\n[3/4] Service ports (fitted on train)")
-    named = fit_service_ports(con)
+    print("\n[3/4] Service ports (fitted on train, before the tune cutoff)")
+    cutoff = db.tune_cutoff(con, "flows_clean")
+    print(f"Tune cutoff: {pd.to_datetime(cutoff, unit='s', utc=True)}")
+    named = fit_service_ports(con, cutoff)
 
     print("\n[4/4] Writing flows_prepared")
     register_prepared_view(con)
@@ -353,8 +356,9 @@ def main():
     with open(config_file, "w") as f:
         json.dump(
             {
-                "_note": "Choices fitted on the training split only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
+                "_note": "Choices fitted on the training flows before the tune cutoff only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
                 "N_threshold": N_THRESHOLD,
+                "tune_start_epoch": float(cutoff),
                 "named_service_ports": named,
                 "service_port_ranges": [list(r) for r in SERVICE_PORT_RANGES],
                 "linux_ephemeral_range": list(EPHEMERAL_RANGE),

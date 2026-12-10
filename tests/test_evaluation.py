@@ -108,3 +108,11 @@ def test_robust_rmse_excludes_targets_outside_thresholds(con):
     m = overall_metrics(con, [A, B], thresholds=[0.0, 3.0])
     assert m["rmse_robust"] == pytest.approx(1.0)
     assert m["mae"] == pytest.approx(1.5)  # the other metrics use all flows
+
+
+def test_duplicated_flow_in_split_is_rejected(con):
+    """The same flow twice in the evaluation data, with one prediction, must raise before
+    any metric is computed (otherwise its error would be counted twice)."""
+    con.execute("INSERT INTO val_enc SELECT * FROM val_enc WHERE flow_id = 1")  # A twice
+    with pytest.raises(ValueError, match="1 flows duplicated in the val split"):
+        evaluation.check_predictions(con, make_predictions(con, [A, B]), "val")

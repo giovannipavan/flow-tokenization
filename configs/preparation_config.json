@@ -1,6 +1,7 @@
 {
-  "_note": "Choices fitted on the training split only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
+  "_note": "Choices fitted on the training flows before the tune cutoff only. prefix_lengths: [IPv4, IPv6] prefix length per level.",
   "N_threshold": 1000,
+  "tune_start_epoch": 1791782166.927907,
   "named_service_ports": [
     1095,
     1094,
@@ -11,8 +12,8 @@
     2881,
     18443,
     11000,
-    9000,
     11001,
+    9000,
     9001,
     2882,
     1101,
@@ -29,21 +30,17 @@
     28922,
     2889,
     28908,
-    27323,
     29626,
-    26974,
     25708,
-    27146,
-    25315,
-    27661,
+    26974,
+    27323,
     28835,
+    25315,
+    27146,
+    27661,
     26770,
     8459,
-    29128,
-    29125,
-    27618,
-    25392,
-    25473
+    29128
   ],
   "service_port_ranges": [
     [
