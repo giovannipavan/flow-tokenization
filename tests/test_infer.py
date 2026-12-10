@@ -31,10 +31,24 @@ def test_infer_uses_training_codes_and_scaling(tmp_path):
     value_map = pd.DataFrame(
         [(name, "a", 4) for name in prepare.VOCAB_COLUMNS], columns=["vocab", "value", "code"]
     )
-    # tiny model with random weights, saved like b3_mlp.run does
+    enc = infer.encode(duckdb.connect(), prepared, value_map)
+    assert enc["id_hostname"].tolist() == [4, 4, 4, prepare.UNK]  # unseen value -> UNK
+
+    # tiny model with random weights; the output layer starts at zero (as in training), so
+    # randomize it too, otherwise every flow gets the same prediction and the test proves nothing
     torch.manual_seed(0)
-    cfg = {"d": 2, "hidden": [4], "clip": True}
-    model = b3_mlp.MLP([5] * 13, 2, [4], 0.0, prepare.CAT_FEATURES, 2)
+    cfg = {"d": 2, "hidden": [8], "clip": True}
+    model = b3_mlp.MLP([5] * 13, 2, [8], 0.0, prepare.CAT_FEATURES, 2)
+    torch.nn.init.normal_(model.out.weight)
+    torch.nn.init.constant_(model.out.bias, 1.0)
+
+    # predictions of the model in memory, kept before saving: they must differ between flows
+    X = enc[ID_COLUMNS].to_numpy(np.int32)
+    rtt = enc["start_rtt"].to_numpy(np.float32)
+    before = b3_mlp.predict(model, X, b3_mlp.numeric_inputs(rtt, 2.0, 1.0, 30.0))
+    before = np.maximum(before, -rtt)
+    assert np.unique(before.round(6)).size > 1
+
     ckpt = {
         "state_dict": model.state_dict(),
         "n_codes": [5] * 13,
@@ -46,17 +60,18 @@ def test_infer_uses_training_codes_and_scaling(tmp_path):
         "cfg": cfg,
     }
     torch.save(ckpt, tmp_path / "b3.pt")
+    del model
 
     loaded, saved = infer.load_model(tmp_path / "b3.pt")
     infer.check_codes(value_map, saved)
-    enc = infer.encode(duckdb.connect(), prepared, value_map)
-    assert enc["id_hostname"].tolist() == [4, 4, 4, prepare.UNK]  # unseen value -> UNK
+    np.testing.assert_allclose(infer.predict_flows(loaded, saved, enc), before, rtol=1e-6)
 
-    X = enc[ID_COLUMNS].to_numpy(np.int32)
-    rtt = enc["start_rtt"].to_numpy(np.float32)
-    expected = b3_mlp.predict(model, X, b3_mlp.numeric_inputs(rtt, 2.0, 1.0, 30.0))
-    expected = np.maximum(expected, -rtt)
-    np.testing.assert_allclose(infer.predict_flows(loaded, saved, enc), expected, rtol=1e-6)
+
+def test_duplicated_flow_is_rejected():
+    df = pd.DataFrame({"flow_id": [1, 2, 2], "t_start": [10, 20, 20]})
+    with pytest.raises(ValueError, match="appear more than once"):
+        infer.check_unique_flows(df)
+    infer.check_unique_flows(df.drop_duplicates())  # no error without the copy
 
 
 def test_wrong_value_map_is_rejected():

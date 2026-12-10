@@ -50,6 +50,16 @@ def check_codes(value_map, ckpt):
         )
 
 
+def check_unique_flows(df):
+    """Each flow (flow_id, t_start) must appear once: a copy would be counted twice in the scores."""
+    n_dup = int(df.duplicated(["flow_id", "t_start"]).sum())
+    if n_dup:
+        raise ValueError(
+            f"{n_dup:,} flows appear more than once in the input (same flow_id and t_start): "
+            "remove the duplicates before computing the scores."
+        )
+
+
 def encode(con, prepared, value_map, condition="TRUE"):
     """Encode the flows of `prepared` with the value map of the training run (unseen -> UNK)."""
     db.register_prepared(con, prepared)
@@ -84,6 +94,7 @@ def main():
     value_map = pd.read_parquet(args.encoded_dir / "value_map.parquet")
     check_codes(value_map, ckpt)
     df = encode(db.connect(), args.prepared, value_map)
+    check_unique_flows(df)
     pred = predict_flows(model, ckpt, df)
     err = df[prepare.TARGET].to_numpy() - pred
     unk = (df[ckpt["id_columns"]] == prepare.UNK).mean().round(4)
