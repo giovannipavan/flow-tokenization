@@ -45,9 +45,9 @@ def robust_thresholds(con, meta=None):
 def check_predictions(con, pred_table, split):
     """Require exactly one finite prediction for every flow of the split.
 
-    The key of a flow is (flow_id, t_start). Raise a ValueError if the prediction table has
-    duplicated keys, misses flows of the split, contains flows outside the split, or has
-    NULL / NaN / infinite predictions. Each problem is counted separately, so that a
+    The key of a flow is (flow_id, t_start). Raise a ValueError if the split itself has duplicated keys,
+    the prediction table has duplicated keys, misses flows of the split, contains flows outside the split,
+    or has NULL / NaN / infinite predictions. Each problem is counted separately, so that a
     duplicate cannot hide behind a join (a duplicated key would be counted twice in
     `evaluate`).
     """
@@ -60,6 +60,10 @@ def check_predictions(con, pred_table, split):
                  SELECT flow_id, t_start FROM {pred_table}
                  GROUP BY flow_id, t_start HAVING COUNT(*) > 1
              ))                                 AS n_duplicated_keys,
+            (SELECT COUNT(*) FROM (
+                 SELECT flow_id, t_start FROM {split}_enc
+                 GROUP BY flow_id, t_start HAVING COUNT(*) > 1
+             ))                                 AS n_duplicated_flows,
             (SELECT COUNT(*) FROM {split}_enc ANTI JOIN {pred_table}
                  USING (flow_id, t_start))      AS n_missing,
             (SELECT COUNT(*) FROM {pred_table} ANTI JOIN {split}_enc
@@ -71,7 +75,7 @@ def check_predictions(con, pred_table, split):
         .iloc[0]
     )
 
-    problems = ["n_duplicated_keys", "n_missing", "n_extra", "n_non_finite"]
+    problems = ["n_duplicated_flows", "n_duplicated_keys", "n_missing", "n_extra", "n_non_finite"]
     if any(counts[p] > 0 for p in problems):
         raise ValueError(
             f"Predictions do not match the {split} split: {counts['n_flows']:,} flows, "
@@ -80,6 +84,7 @@ def check_predictions(con, pred_table, split):
             f"{counts['n_missing']:,} flows without prediction, "
             f"{counts['n_extra']:,} predictions for flows not in the split, "
             f"{counts['n_non_finite']:,} NULL or non-finite predictions."
+            f"{counts['n_duplicated_flows']:,} flows duplicated in the {split} split, "
         )
 
 
