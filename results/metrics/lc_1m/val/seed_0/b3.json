@@ -1,0 +1,42 @@
+{
+  "mae": 1.8537810398248056,
+  "rmse": 47.20396111351069,
+  "rmse_robust": 4.790808355278687,
+  "p90_abs": 4.615230729293823,
+  "p99_abs": 22.56259303424838,
+  "seed": 0,
+  "train_size": 1000000,
+  "git_commit": "0c8c196",
+  "date": "2026-12-11 10:13",
+  "n_flows": 10069254,
+  "robust_rmse_thresholds": [
+    -184.23263,
+    58.82300000000002
+  ],
+  "model": "B3 MLP (L1)",
+  "n_params": 37801,
+  "train_time_s": 258.1,
+  "n_train_flows": 1000416,
+  "n_tune_flows": 1000351,
+  "best_epoch": 46,
+  "stopped_epoch": 50,
+  "best_tune_mae": 1.5351423025131226,
+  "device": "cpu",
+  "s_lin": 251.25900268554688,
+  "n_clipped": 1028,
+  "d": 8,
+  "hidden": [
+    256
+  ],
+  "shared_tables": true,
+  "lin_rtt": true,
+  "lin_quantile": 0.99,
+  "init": "he",
+  "lr": 0.003,
+  "weight_decay": 0.0,
+  "max_epochs": 50,
+  "patience": 10,
+  "batch": 4096,
+  "clip": true,
+  "unk": "rare_or_zero"
+}

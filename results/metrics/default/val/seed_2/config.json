@@ -14,7 +14,8 @@
     9
   ],
   "models": [
-    "b4"
+    "b2",
+    "b3"
   ],
   "save_predictions": false,
   "b1": {
