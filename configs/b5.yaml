@@ -1,0 +1,5 @@
+# B5: small transformer: 2 layers, 4 heads, d = 64, 3M flows, seeds 0-2, no Optuna
+name: default   # same folder as B2-B4, so summary.csv compares them directly
+seeds: [0, 1, 2]
+models: [b5]
+b5: {max_epochs: 50, patience: 10}

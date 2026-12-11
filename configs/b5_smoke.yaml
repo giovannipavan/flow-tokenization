@@ -1,0 +1,6 @@
+# B5 smoke test: 100k flows, 2 epochs, to check the setup and measure the time per epoch
+name: b5_smoke
+seeds: [0]
+train_size: 100_000
+models: [b5]
+b5: {max_epochs: 2, patience: 2}
