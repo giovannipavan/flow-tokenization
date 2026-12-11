@@ -149,7 +149,7 @@ def fit(
 
         if X_tune is not None:
             row["tune_mae"] = float(np.abs(predict(model, X_tune, x_tune) - y_tune).mean())
-            if row["tune_mae"] < best_mae - 1e-4:
+            if row["tune_mae"] < best_mae:  # any improvement counts, as in B3
                 best_mae, best_epoch = row["tune_mae"], epoch
                 best_state = copy.deepcopy(model.state_dict())
         row["seconds"] = round(time.time() - t0, 1)
