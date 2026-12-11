@@ -8,6 +8,8 @@ DuckDB reads only the columns and rows that each query needs, so the 5 GB file i
 loaded in memory as a whole.
 """
 
+from pathlib import Path
+
 import duckdb
 
 from flowtok import paths
@@ -37,11 +39,12 @@ def connect(threads=8, memory_limit="8GB"):
     return con
 
 
-def register_prepared(con):
-    """View `fp` on flows_prepared.parquet, with legacy column names translated."""
-    if not paths.PREPARED.exists():
-        raise FileNotFoundError(f"{paths.PREPARED} not found (see README, section Data).")
-    source = f"read_parquet('{paths.PREPARED.as_posix()}')"
+def register_prepared(con, path=None):
+    """View `fp` on flows_prepared.parquet (or on `path`), with legacy column names translated."""
+    path = Path(path) if path else paths.PREPARED
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found (see README, section Data).")
+    source = f"read_parquet('{path.as_posix()}')"
     columns = set(con.execute(f"SELECT * FROM {source} LIMIT 0").df().columns)
     legacy = {old: new for old, new in LEGACY_COLUMN_NAMES.items() if old in columns}
     if legacy:

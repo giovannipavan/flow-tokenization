@@ -54,3 +54,14 @@ def test_source_ports_ignore_tune_flows():
         [(CUTOFF + 10, 5000)] * 5,
     )
     assert build_prepared.fit_service_ports(con, CUTOFF, n_min=N_MIN) == [443]
+
+
+def test_frozen_ports_give_the_same_encoding():
+    """New flows prepared with the frozen port list are encoded as in the training run."""
+    con_fit = make_con(BEFORE)
+    named = build_prepared.fit_service_ports(con_fit, CUTOFF, n_min=N_MIN)
+    con_new = make_con(TUNE)  # new flows only: port 5000 is common here
+    build_prepared.define_port_macros(con_new, named)
+    for port in (443, 5000):
+        query = f"SELECT service_port_cat({port})"
+        assert con_new.execute(query).fetchone() == con_fit.execute(query).fetchone()
