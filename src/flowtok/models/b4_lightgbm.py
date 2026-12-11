@@ -41,8 +41,6 @@ TUNING_DEFAULTS = {
     "early_stopping": 100,
 }
 
-NON_LGB_KEYS = {"n_trees", "train_size"}  # settings of the pipeline, not LightGBM parameters
-
 
 def lgb_params(cfg):
     """LightGBM parameters from a config block (everything except the pipeline settings)."""
@@ -224,7 +222,8 @@ def hpo_objective(cfg, settings):
     cfg = {**DEFAULTS, **cfg}
     meta = data.load_meta()
     print("  loading and preparing train_enc and tune_enc ...", flush=True)
-    d_train = dataset(data.load_encoded("train_enc", meta, cfg.get("train_size")), meta)
+    train = data.load_encoded("train_enc", meta, cfg.get("train_size"))
+    d_train = dataset(train, meta)
     d_tune = dataset(data.load_encoded("tune_enc", meta), meta, reference=d_train)
     max_trees = int(settings.get("max_trees", cfg["max_trees"]))
     early_stopping = int(settings.get("early_stopping", cfg["early_stopping"]))
@@ -252,4 +251,5 @@ def hpo_objective(cfg, settings):
         best = min(history, key=lambda r: r["tune_mae"])
         return best["tune_mae"], history
 
+    objective.n_train_flows = len(train)  # logged by flowtok.hpo
     return objective
