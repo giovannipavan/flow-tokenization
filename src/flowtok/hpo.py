@@ -44,6 +44,14 @@ def suggest(trial, space):
     return params
 
 
+def model_block(cfg, m):
+    """Config block of the searched model, with the top-level train_size (as run_baselines)."""
+    block = dict(cfg.get(m, {}))
+    if cfg.get("train_size") is not None:
+        block["train_size"] = cfg["train_size"]
+    return block
+
+
 def main():
     parser = argparse.ArgumentParser(description="Hyperparameter search with Optuna on tune_enc.")
     parser.add_argument("config", help="path of the YAML config with an `hpo` block")
@@ -87,7 +95,10 @@ def main():
     )
     # a different seed when resuming, so the sampler does not propose the same values again
     study.sampler = optuna.samplers.TPESampler(seed=sampler_seed + len(study.trials))
-    objective = module.hpo_objective(cfg.get(m, {}), hpo)
+    block = model_block(cfg, m)
+    objective = module.hpo_objective(block, hpo)
+    n_train = objective.n_train_flows
+    print(f"  training flows: {n_train:,} (train_size: {block.get('train_size') or 'train_enc'})")
 
     def run_trial(trial):
         params = suggest(trial, hpo["search_space"])
@@ -102,6 +113,7 @@ def main():
         best = min(history, key=lambda r: r["tune_mae"])
         trial.set_user_attr("best_epoch", best["epoch"])
         trial.set_user_attr("stopped_epoch", history[-1]["epoch"])
+        trial.set_user_attr("n_train_flows", n_train)
         return value
 
     study.optimize(run_trial, n_trials=args.n_trials)
