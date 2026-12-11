@@ -142,6 +142,14 @@ def mae(pred, y):
     return float(np.abs(pred - y).mean())
 
 
+def clipped_mae(model, X, x, y, lower=None):
+    """MAE of the predictions clipped from below at `lower` (-start_rtt), as on validation."""
+    pred = predict(model, X, x)
+    if lower is not None:
+        pred = np.maximum(pred, lower)
+    return mae(pred, y)
+
+
 def fit(
     X,
     x,
@@ -163,6 +171,7 @@ def fit(
     With tune_data = (X_tune, x_tune, y_tune): after every epoch compute the MAE on a fixed sample
     of n_check training flows and on the tune set, keep the weights of the epoch with the lowest
     tune MAE (saved to `checkpoint` if given) and stop after `patience` epochs without improvement.
+    An optional 4th element is the lower bound of the tune predictions (-start_rtt), applied as on validation.
     on_epoch(epoch, row), if given, is called after every epoch with that epoch's history row; it
     may raise an exception to stop the training (used by flowtok.hpo to prune bad trials).
 
@@ -192,7 +201,8 @@ def fit(
     n, batch = len(yt), int(cfg["batch"])
 
     if tune_data is not None:
-        X_tu, x_tu, y_tu = tune_data
+        X_tu, x_tu, y_tu, *rest = tune_data
+        lower_tu = rest[0] if rest else None  # -start_rtt of the tune flows if clipping
         # fixed sample of the training set for the train MAE (same flows at every epoch)
         check = np.random.default_rng(0).choice(n, size=min(n_check, n), replace=False)
         X_ck, x_ck, y_ck = X[check], x[check], y[check]
@@ -217,7 +227,7 @@ def fit(
         row = {"epoch": epoch, "lr": lr_now, "train_loss_running": total / n}
         if tune_data is not None:
             row["train_mae"] = mae(predict(model, X_ck, x_ck), y_ck)
-            row["tune_mae"] = mae(predict(model, X_tu, x_tu), y_tu)
+            row["tune_mae"] = clipped_mae(model, X_tu, x_tu, y_tu, lower_tu)
             if row["tune_mae"] < best_mae:
                 best_mae, best_epoch = row["tune_mae"], epoch
                 best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -289,7 +299,7 @@ def run(con, cfg, split, model_dir):
         names,
         cfg,
         initial,
-        tune_data=(X_tu, x_tu, y_tu),
+        tune_data=(X_tu, x_tu, y_tu, -rtt_tu if cfg["clip"] else None),
         patience=int(cfg["patience"]),
     )
     train_time = time.time() - t0
@@ -362,7 +372,12 @@ def load_tuning_data(cfg):
         "X": X_tr,
         "x": numeric_inputs(rtt_tr, mu, sigma, s_lin),
         "y": y_tr,
-        "tune": (X_tu, numeric_inputs(rtt_tu, mu, sigma, s_lin), y_tu),
+        "tune": (
+            X_tu,
+            numeric_inputs(rtt_tu, mu, sigma, s_lin),
+            y_tu,
+            -rtt_tu if cfg["clip"] else None,
+        ),
         "initial": float(np.median(y_tr)),  # untrained model = median of train_enc
     }
 
@@ -455,4 +470,5 @@ def hpo_objective(cfg, settings):
         best = min(history, key=lambda r: r["tune_mae"])
         return best["tune_mae"], history  # best epoch, as in the final model
 
+    objective.n_train_flows = len(d["y"])  # logged by flowtok.hpo
     return objective

@@ -68,3 +68,14 @@ def test_without_tune_runs_all_epochs(setup):
     _, history = run_fit(train, cfg)
     assert len(history) == cfg["max_epochs"]
     assert "tune_mae" not in history[0]
+
+
+def test_tune_mae_uses_the_validation_clipping(setup):
+    train, tune, cfg = setup
+    X_tu, x_tu, _ = tune
+    y_tu = np.zeros(len(X_tu), dtype=np.float32)
+    lower = np.full(len(X_tu), -1.0, dtype=np.float32)  # -start_rtt with start_rtt = 1
+    cfg = {**cfg, "lr": 0.0, "max_epochs": 1}  # lr 0: the model keeps predicting -10
+    X, x, y = train
+    _, history = m.fit(X, x, y, N_CODES, NAMES, cfg, -10.0, tune_data=(X_tu, x_tu, y_tu, lower))
+    assert history[0]["tune_mae"] == 1.0  # clipped to -1; without clipping it would be 10
