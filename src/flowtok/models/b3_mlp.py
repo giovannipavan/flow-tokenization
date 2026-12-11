@@ -142,6 +142,14 @@ def mae(pred, y):
     return float(np.abs(pred - y).mean())
 
 
+def clipped_mae(model, X, x, y, lower=None):
+    """MAE of the predictions clipped from below at `lower` (-start_rtt), as on validation."""
+    pred = predict(model, X, x)
+    if lower is not None:
+        pred = np.maximum(pred, lower)
+    return mae(pred, y)
+
+
 def fit(
     X,
     x,
@@ -153,6 +161,7 @@ def fit(
     tune_data=None,
     patience=None,
     checkpoint=None,
+    on_epoch=None,
     n_check=500_000,
     print_every=5,
 ):
@@ -162,6 +171,9 @@ def fit(
     With tune_data = (X_tune, x_tune, y_tune): after every epoch compute the MAE on a fixed sample
     of n_check training flows and on the tune set, keep the weights of the epoch with the lowest
     tune MAE (saved to `checkpoint` if given) and stop after `patience` epochs without improvement.
+    An optional 4th element is the lower bound of the tune predictions (-start_rtt), applied as on validation.
+    on_epoch(epoch, row), if given, is called after every epoch with that epoch's history row; it
+    may raise an exception to stop the training (used by flowtok.hpo to prune bad trials).
 
     Returns (model, history): history has one dict per epoch (epoch, lr, train_loss_running,
     train_mae, tune_mae, time_s); with tune_data the model is the best one.
@@ -189,7 +201,8 @@ def fit(
     n, batch = len(yt), int(cfg["batch"])
 
     if tune_data is not None:
-        X_tu, x_tu, y_tu = tune_data
+        X_tu, x_tu, y_tu, *rest = tune_data
+        lower_tu = rest[0] if rest else None  # -start_rtt of the tune flows if clipping
         # fixed sample of the training set for the train MAE (same flows at every epoch)
         check = np.random.default_rng(0).choice(n, size=min(n_check, n), replace=False)
         X_ck, x_ck, y_ck = X[check], x[check], y[check]
@@ -214,7 +227,7 @@ def fit(
         row = {"epoch": epoch, "lr": lr_now, "train_loss_running": total / n}
         if tune_data is not None:
             row["train_mae"] = mae(predict(model, X_ck, x_ck), y_ck)
-            row["tune_mae"] = mae(predict(model, X_tu, x_tu), y_tu)
+            row["tune_mae"] = clipped_mae(model, X_tu, x_tu, y_tu, lower_tu)
             if row["tune_mae"] < best_mae:
                 best_mae, best_epoch = row["tune_mae"], epoch
                 best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -234,6 +247,9 @@ def fit(
                 f"{tune_txt} | {row['time_s']:.1f} s",
                 flush=True,
             )
+        if on_epoch is not None:
+            on_epoch(epoch, row)  # e.g. Optuna pruning; may raise to stop the training
+
         if tune_data is not None and patience is not None and epoch - best_epoch >= patience:
             print(f"    early stop: no improvement since epoch {best_epoch}", flush=True)
             break
@@ -283,7 +299,7 @@ def run(con, cfg, split, model_dir):
         names,
         cfg,
         initial,
-        tune_data=(X_tu, x_tu, y_tu),
+        tune_data=(X_tu, x_tu, y_tu, -rtt_tu if cfg["clip"] else None),
         patience=int(cfg["patience"]),
     )
     train_time = time.time() - t0
@@ -343,12 +359,33 @@ def run(con, cfg, split, model_dir):
 # =============================================================================
 
 
+def load_tuning_data(cfg):
+    """train_enc and tune_enc ready for `fit`, with the start_rtt transformations fitted on train_enc."""
+    meta = data.load_meta()
+    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta, cfg.get("train_size"))
+    _, X_tu, rtt_tu, y_tu = b2_linear.load("tune_enc", meta)
+    mu, sigma = b2_linear.rtt_transform(rtt_tr)
+    s_lin = float(np.quantile(rtt_tr, cfg["lin_quantile"])) if cfg["lin_rtt"] else None
+    return {
+        "meta": meta,
+        "n_codes": data.n_codes_per_column(meta),
+        "X": X_tr,
+        "x": numeric_inputs(rtt_tr, mu, sigma, s_lin),
+        "y": y_tr,
+        "tune": (
+            X_tu,
+            numeric_inputs(rtt_tu, mu, sigma, s_lin),
+            y_tu,
+            -rtt_tu if cfg["clip"] else None,
+        ),
+        "initial": float(np.median(y_tr)),  # untrained model = median of train_enc
+    }
+
+
 def tune(cfg, settings):
     """Train on train_enc and evaluate on tune_enc after every epoch, with early stopping.
 
     settings (the `tuning: b3:` block of the config):
-        max_epochs  length of the cosine schedule and maximum number of epochs (default: cfg epochs)
-        patience    stop after this many epochs without improvement of the tune MAE (default 5)
         seeds       one training per seed (default: [cfg seed])
         out_dir     set by flowtok.tune: where the best checkpoint of each seed is saved
 
@@ -356,18 +393,9 @@ def tune(cfg, settings):
     train_mae, tune_mae, time_s): the curves used to choose the number of epochs.
     """
     cfg = {**DEFAULTS, **cfg}
-    meta = data.load_meta()
-    n_codes = data.n_codes_per_column(meta)
-    names = table_names(meta, cfg["shared_tables"])
-
     print("  loading train_enc and tune_enc ...", flush=True)
-    _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta)
-    _, X_tu, rtt_tu, y_tu = b2_linear.load("tune_enc", meta)
-    mu, sigma = b2_linear.rtt_transform(rtt_tr)
-    s_lin = float(np.quantile(rtt_tr, cfg["lin_quantile"])) if cfg["lin_rtt"] else None
-    x_tr = numeric_inputs(rtt_tr, mu, sigma, s_lin)
-    x_tu = numeric_inputs(rtt_tu, mu, sigma, s_lin)
-    initial = float(np.median(y_tr))  # untrained model = median of train_enc
+    d = load_tuning_data(cfg)
+    names = table_names(d["meta"], cfg["shared_tables"])
 
     max_epochs = int(cfg["max_epochs"])  # same settings as the final model (block b3 of the config)
     patience = int(cfg["patience"])
@@ -379,14 +407,14 @@ def tune(cfg, settings):
         checkpoint = Path(out_dir) / f"b3_seed{seed}_best.pt" if out_dir else None
         print(f"\n  seed {seed}: up to {max_epochs} epochs, patience {patience}", flush=True)
         _, history = fit(
-            X_tr,
-            x_tr,
-            y_tr,
-            n_codes,
+            d["X"],
+            d["x"],
+            d["y"],
+            d["n_codes"],
             names,
             run_cfg,
-            initial,
-            tune_data=(X_tu, x_tu, y_tu),
+            d["initial"],
+            tune_data=d["tune"],
             patience=patience,
             checkpoint=checkpoint,
         )
@@ -398,3 +426,53 @@ def tune(cfg, settings):
         )
         rows += [{"seed": int(seed), "max_epochs": max_epochs, **r} for r in history]
     return pd.DataFrame(rows)
+
+
+# =============================================================================
+# Objective for the hyperparameter search (used by flowtok.hpo)
+# =============================================================================
+
+
+def hpo_objective(cfg, settings):
+    """Build the objective of the hyperparameter search; the data are loaded once, here.
+
+    Every trial is trained like the final model: on train_enc, with early stopping on tune_enc
+    (max_epochs and patience from the b3 block of the config, unless the `hpo` block sets them);
+    if the search space contains them, each trial uses its own value.
+    settings (the `hpo` block of the config): max_epochs, patience, seed.
+    Returns objective(params, report=None) -> (best tune MAE, history):
+    params are the hyperparameters proposed by Optuna, report is passed to `fit` as on_epoch.
+    """
+    cfg = {**DEFAULTS, **cfg}
+    print("  loading train_enc and tune_enc ...", flush=True)
+    d = load_tuning_data(cfg)
+    max_epochs = int(settings.get("max_epochs", cfg["max_epochs"]))
+    patience = int(settings.get("patience", cfg["patience"]))
+    seed = int(settings.get("seed", cfg["seed"]))
+
+    def objective(params, report=None):
+        params = dict(params)
+        if isinstance(params.get("hidden"), int):  # Optuna proposes a width; the model wants a list
+            params["hidden"] = [params["hidden"]]
+        # a value proposed by the search wins over the config (patience, max_epochs)
+        trial_epochs = int(params.get("max_epochs", max_epochs))
+        trial_patience = int(params.get("patience", patience))
+        run_cfg = {**cfg, **params, "max_epochs": trial_epochs, "seed": seed}
+        names = table_names(d["meta"], run_cfg["shared_tables"])
+        _, history = fit(
+            d["X"],
+            d["x"],
+            d["y"],
+            d["n_codes"],
+            names,
+            run_cfg,
+            d["initial"],
+            tune_data=d["tune"],
+            patience=trial_patience,
+            on_epoch=report,
+        )
+        best = min(history, key=lambda r: r["tune_mae"])
+        return best["tune_mae"], history  # best epoch, as in the final model
+
+    objective.n_train_flows = len(d["y"])  # logged by flowtok.hpo
+    return objective
