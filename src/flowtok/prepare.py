@@ -172,22 +172,39 @@ def encoded_query(condition, extra_columns=()):
     """
 
 
-def split_conditions(con, tune_start):
-    """Tune boundary and SQL conditions of the three sets."""
+def ended_by(limit, alias="f."):
+    """SQL: the flow had ended, so its delta_rtt was known, by `limit` (epoch seconds) (#26)."""
+    return f"epoch({alias}t_start) + {alias}an_duration_s <= {limit}"
 
-    n_first, n_last = con.execute(f"""
-        SELECT COUNT(*) FILTER (WHERE epoch(t_start) <  {tune_start}),
-               COUNT(*) FILTER (WHERE epoch(t_start) >= {tune_start})
+
+def split_conditions(con, tune_start):
+    """Tune boundary and SQL conditions of the sets.
+
+    A flow is used for training only if it had ended by the start of tune, and for tune
+    (checkpoint selection) only if it had ended by the start of validation: its label must be
+    known at that time (#26). The split dates do not change.
+    """
+    val_start = con.execute("SELECT MIN(epoch(t_start)) FROM fp WHERE split = 'val'").fetchone()[0]
+    train_ok, tune_ok = ended_by(tune_start, ""), ended_by(val_start, "")
+    n_first, n_last, n_late_train, n_late_tune = con.execute(f"""
+        SELECT COUNT(*) FILTER (WHERE epoch(t_start) <  {tune_start} AND {train_ok}),
+               COUNT(*) FILTER (WHERE epoch(t_start) >= {tune_start} AND {tune_ok}),
+               COUNT(*) FILTER (WHERE epoch(t_start) <  {tune_start} AND NOT ({train_ok})),
+               COUNT(*) FILTER (WHERE epoch(t_start) >= {tune_start} AND NOT ({tune_ok}))
         FROM fp WHERE split = 'train'
     """).fetchone()
 
     threshold_train = round(N_TRAIN / n_first * 100_000)
     threshold_tune = round(N_TUNE / n_last * 100_000)
 
+    train_cond = (
+        f"f.split = 'train' AND epoch(f.t_start) <  {tune_start} AND {ended_by(tune_start)}"
+    )
+    tune_cond = f"f.split = 'train' AND epoch(f.t_start) >= {tune_start} AND {ended_by(val_start)}"
     conditions = {
-        "train_enc": f"f.split = 'train' AND epoch(f.t_start) <  {tune_start} AND {HASH} < {threshold_train}",
-        "train_full_enc": f"f.split = 'train' AND epoch(f.t_start) <  {tune_start}",
-        "tune_enc": f"f.split = 'train' AND epoch(f.t_start) >= {tune_start} AND {HASH} < {threshold_tune}",
+        "train_enc": f"{train_cond} AND {HASH} < {threshold_train}",
+        "train_full_enc": train_cond,
+        "tune_enc": f"{tune_cond} AND {HASH} < {threshold_tune}",
         "val_enc": "f.split = 'val'",
     }
     if ENCODE_TEST:
@@ -199,11 +216,15 @@ def split_conditions(con, tune_start):
         "n_train_last_10": int(n_last),
         "hash_threshold_train": threshold_train,
         "hash_threshold_tune": threshold_tune,
+        "val_start_epoch": float(val_start),
+        "n_train_label_late": int(n_late_train),
+        "n_tune_label_late": int(n_late_tune),
     }
     print(
         f"  tune start: {info['tune_start_utc']} | hash thresholds: "
         f"{threshold_train} / {threshold_tune} out of 100,000"
     )
+    print(f"  left out, label not known yet: {n_late_train:,} train / {n_late_tune:,} tune flows")
     return conditions, info
 
 
