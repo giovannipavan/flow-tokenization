@@ -465,7 +465,8 @@ def hpo_objective(cfg, settings):
     """Build the objective of the hyperparameter search; the data are loaded once, here.
 
     Every trial is trained like the final model: on train_enc, with early stopping on tune_enc
-    (max_epochs and patience from the b3 block of the config, unless the `hpo` block sets them).
+    (max_epochs and patience from the b3 block of the config, unless the `hpo` block sets them);
+    if the search space contains them, each trial uses its own value.
     settings (the `hpo` block of the config): max_epochs, patience, seed.
     Returns objective(params, report=None) -> (best tune MAE, history):
     params are the hyperparameters proposed by Optuna, report is passed to `fit` as on_epoch.
@@ -481,7 +482,10 @@ def hpo_objective(cfg, settings):
         params = dict(params)
         if isinstance(params.get("hidden"), int):  # Optuna proposes a width; the model wants a list
             params["hidden"] = [params["hidden"]]
-        run_cfg = {**cfg, **params, "max_epochs": max_epochs, "seed": seed}
+        # a value proposed by the search wins over the config (patience, max_epochs)
+        trial_epochs = int(params.get("max_epochs", max_epochs))
+        trial_patience = int(params.get("patience", patience))
+        run_cfg = {**cfg, **params, "max_epochs": trial_epochs, "seed": seed}
         names = table_names(d["meta"], run_cfg["shared_tables"])
         _, history = fit(
             d["X"],
@@ -492,7 +496,7 @@ def hpo_objective(cfg, settings):
             run_cfg,
             d["initial"],
             tune_data=d["tune"],
-            patience=patience,
+            patience=trial_patience,
             on_epoch=report,
         )
         best = min(history, key=lambda r: r["tune_mae"])

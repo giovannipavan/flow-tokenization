@@ -240,13 +240,17 @@ def hpo_objective(cfg, settings):
             if report is not None and tree % report_every == 0:
                 report(tree, history[-1])  # Optuna pruning; may raise to stop the training
 
+        # a value proposed by the search wins over the config (early_stopping, max_trees)
+        trial_stop = int(params.get("early_stopping", early_stopping))
+        trial_trees = int(params.get("max_trees", max_trees))
+
         lgb.train(
             lgb_params({**cfg, **params, "seed": seed}),
             d_train,
-            num_boost_round=max_trees,
+            num_boost_round=trial_trees,
             valid_sets=[d_tune],
             valid_names=["tune"],
-            callbacks=[lgb.early_stopping(early_stopping, verbose=False), log_tree],
+            callbacks=[lgb.early_stopping(trial_stop, verbose=False), log_tree],
         )
         best = min(history, key=lambda r: r["tune_mae"])
         return best["tune_mae"], history
