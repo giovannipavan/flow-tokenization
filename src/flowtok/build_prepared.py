@@ -223,6 +223,32 @@ def define_port_macros(con, named):
     return named
 
 
+def orientation_sql(dst, src):
+    """SQL for the orientation from the two ports: C2S if the destination is the server.
+    If both ports are service ports, the lower one is taken as the server whatever the
+    direction (the flow is then marked ambiguous, see ambiguous_sql) (#27)."""
+    eph_low = EPHEMERAL_RANGE[0]
+    return f"""CASE
+                    WHEN is_service({dst}) AND is_service({src})
+                        THEN CASE WHEN {dst} <= {src} THEN 'C2S' ELSE 'S2C' END
+                    WHEN is_service({dst}) THEN 'C2S'
+                    WHEN is_service({src}) THEN 'S2C'
+                    WHEN {dst} < {eph_low} AND {src} >= {eph_low} THEN 'C2S'
+                    WHEN {src} < {eph_low} AND {dst} >= {eph_low} THEN 'S2C'
+                    WHEN {dst} <= {src} THEN 'C2S'
+                    ELSE 'S2C'
+                END"""
+
+
+def ambiguous_sql(dst, src):
+    """SQL: TRUE when the ports cannot tell which endpoint is the server: both are service
+    ports (#27), or neither is and both are on the same side of the ephemeral range."""
+    eph_low = EPHEMERAL_RANGE[0]
+    return f"""((is_service({dst}) AND is_service({src}))
+                 OR NOT (is_service({dst}) OR is_service({src})
+                         OR ({dst} < {eph_low}) <> ({src} < {eph_low})))"""
+
+
 def register_prepared_view(con):
     """Step 4. View `flows_prepared`: orientation, server/client columns, port categories."""
     canonical = []
@@ -234,7 +260,9 @@ def register_prepared_view(con):
             f"CASE WHEN orientation = 'C2S' THEN src_{col} ELSE dst_{col} END AS client_{col}"
         )
     canonical_sql = ",\n            ".join(canonical)
-    eph_low = EPHEMERAL_RANGE[0]
+    dst, src = 'f."meta.dst_port"', 'f."meta.src_port"'
+    orientation = orientation_sql(dst, src)
+    ambiguous = ambiguous_sql(dst, src)
 
     con.execute(f"""
         CREATE OR REPLACE VIEW flows_prepared AS
@@ -244,18 +272,9 @@ def register_prepared_view(con):
                 ms.L1 AS src_L1, ms.L2 AS src_L2, ms.L3 AS src_L3,
                 md.L1 AS dst_L1, md.L2 AS dst_L2, md.L3 AS dst_L3,
                 -- C2S: the destination is the server; S2C: the source is the server
-                CASE
-                    WHEN is_service(f."meta.dst_port") THEN 'C2S'
-                    WHEN is_service(f."meta.src_port") THEN 'S2C'
-                    WHEN f."meta.dst_port" < {eph_low} AND f."meta.src_port" >= {eph_low} THEN 'C2S'
-                    WHEN f."meta.src_port" < {eph_low} AND f."meta.dst_port" >= {eph_low} THEN 'S2C'
-                    WHEN f."meta.dst_port" <= f."meta.src_port" THEN 'C2S'
-                    ELSE 'S2C'
-                END AS orientation,
-                -- ambiguous: no service port and both ports on the same side of {eph_low}
-                NOT (is_service(f."meta.dst_port")
-                     OR is_service(f."meta.src_port")
-                     OR (f."meta.dst_port" < {eph_low}) <> (f."meta.src_port" < {eph_low})) AS orientation_ambiguous
+                {orientation} AS orientation,
+                -- ambiguous: the ports alone cannot tell which endpoint is the server
+                {ambiguous} AS orientation_ambiguous
             FROM flows_clean AS f
             LEFT JOIN ip_map AS ms ON f."meta.src_ip" = ms.ip
             LEFT JOIN ip_map AS md ON f."meta.dst_ip" = md.ip
