@@ -65,3 +65,30 @@ def test_frozen_ports_give_the_same_encoding():
     for port in (443, 5000):
         query = f"SELECT service_port_cat({port})"
         assert con_new.execute(query).fetchone() == con_fit.execute(query).fetchone()
+
+
+def test_labels_must_be_known_before_their_use():
+    """#26: train flows must end before tune starts, tune flows before validation starts."""
+    con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")
+    con.execute(
+        "CREATE TABLE fp (flow_id VARCHAR, t_start TIMESTAMPTZ, split VARCHAR, an_duration_s DOUBLE)"
+    )
+    rows = [
+        ("a", 100, "train", 50),  # ends at 150, before tune (1000): kept
+        ("b", 900, "train", 200),  # still running when tune starts: left out
+        ("c", 1500, "train", 100),  # tune flow, ends before validation (2000): kept
+        ("d", 1900, "train", 300),  # tune flow still running when validation starts: left out
+        ("e", 2000, "val", 999),  # validation: always kept
+    ]
+    con.executemany("INSERT INTO fp VALUES (?, to_timestamp(?), ?, ?)", rows)
+    conditions, info = prepare.split_conditions(con, 1000)
+
+    def ids(name):
+        query = f"SELECT f.flow_id FROM fp AS f WHERE {conditions[name]}"
+        return sorted(r[0] for r in con.execute(query).fetchall())
+
+    assert ids("train_full_enc") == ids("train_enc") == ["a"]
+    assert ids("tune_enc") == ["c"]
+    assert ids("val_enc") == ["e"]
+    assert (info["n_train_label_late"], info["n_tune_label_late"]) == (1, 1)
