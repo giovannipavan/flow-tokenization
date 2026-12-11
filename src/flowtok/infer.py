@@ -31,7 +31,15 @@ def load_model(path):
     ckpt = torch.load(path, map_location="cpu")
     cfg = ckpt["cfg"]
     n_num = 1 if ckpt["s_lin"] is None else 2
-    model = b3_mlp.MLP(ckpt["n_codes"], cfg["d"], cfg["hidden"], 0.0, ckpt["table_names"], n_num)
+    model = b3_mlp.MLP(
+        ckpt["n_codes"],
+        cfg["d"],
+        cfg["hidden"],
+        0.0,
+        ckpt["table_names"],
+        n_num,
+        unk_to_rare=ckpt.get("unk_to_rare"),
+    )
     model.load_state_dict(ckpt["state_dict"])
     return model, ckpt
 
