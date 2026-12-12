@@ -8,7 +8,8 @@
   ],
   "models": [
     "b2",
-    "b3"
+    "b3",
+    "b4"
   ],
   "save_predictions": false,
   "b1": {

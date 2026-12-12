@@ -1,0 +1,16 @@
+{
+  "name": "b5_smoke",
+  "seeds": [
+    0
+  ],
+  "train_size": 100000,
+  "models": [
+    "b5"
+  ],
+  "b5": {
+    "max_epochs": 2,
+    "patience": 2
+  },
+  "split": "val",
+  "seed": 0
+}
