@@ -169,6 +169,10 @@ def main():
         raise SystemExit(
             f"data/encoded/{split}_enc.parquet not found: run `python -m flowtok.prepare`."
         )
+    try:
+        data.check_current(f"{split}_enc", data.load_meta())
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
 
     dirs = run_dirs(cfg)
     metrics_dir = dirs["metrics"]

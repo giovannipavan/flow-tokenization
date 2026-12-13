@@ -81,7 +81,7 @@ def test_wrong_value_map_is_rejected():
         infer.check_codes(value_map, ckpt)
 
 
-MODEL = paths.MODELS_DIR / "b3" / "seed_0" / "b3.pt"
+MODEL = paths.MODELS_DIR / "default" / "seed_0" / "b3.pt"  # the final runs (configs/default.yaml)
 VAL = paths.ENC_DIR / "val_enc.parquet"
 
 

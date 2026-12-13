@@ -20,3 +20,16 @@ def test_smallest_suggested_train_size_keeps_one_bucket():
 def test_minimum_grows_with_a_larger_dataset():
     with pytest.raises(ValueError, match="at least 4,200"):
         data.train_hash_threshold(1_000, {"n_train_first_90": 420_000_000})
+
+
+META = {"rows": {"train_enc": 1, "tune_enc": 1, "val_enc": 1}, "target": "delta_rtt",
+        "num_features": ["start_rtt"], "id_columns": ["id_application"]}  # fmt: skip
+
+
+def test_set_from_an_older_preparation_is_rejected():
+    """#25: test_enc exists on disk but the current preparation skipped it."""
+    with pytest.raises(ValueError, match="ENCODE_TEST = True"):
+        data.check_current("test_enc", META)
+    with pytest.raises(ValueError, match="not written by the current preparation"):
+        data.load_encoded("test_enc", META)  # refused before reading any file
+    data.check_current("val_enc", META)  # sets of the current preparation are accepted
