@@ -24,6 +24,7 @@ MODULES = {
     "b3": "flowtok.models.b3_mlp",
     "b4": "flowtok.models.b4_lightgbm",
     "b5": "flowtok.models.b5_transformer",
+    "vq": "flowtok.models.vq",
 }
 
 

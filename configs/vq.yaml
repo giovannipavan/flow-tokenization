@@ -1,0 +1,22 @@
+# VQ-VAE tokenizer (one token per flow), frozen configuration, compared with B3 in the same run
+# (paired comparison over seeds; compare.py only compares models of the same run).
+#   uv run python -m flowtok.run_baselines configs/vq.yaml [--seed N]
+name: vq_vs_b3
+split: val
+models: [b3, vq]
+seeds: [0, 1, 2]
+b3:
+  max_epochs: 50    # as configs/b3.yaml
+  patience: 10
+vq:
+  n_codes: 4096     # vocabulary size: the axis of the comparison, not tuned
+  code_dim: 8
+  d: 8
+  hidden: 128
+  w_target: 1.0     # 1: specific tokens (see delta_rtt in the loss); 0: generic tokens
+  lr: 1.0e-3
+  batch: 1024
+  max_epochs: 10    # frozen on tune_enc in the exploration notebook (cosine over 10 epochs)
+  patience: 10
+  dead_frac: 0.04
+  reset_every: 200

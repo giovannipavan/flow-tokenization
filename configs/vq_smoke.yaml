@@ -1,0 +1,10 @@
+name: vq_smoke
+split: val
+models: [vq]
+seeds: [0]
+train_size: 100000
+vq:
+  n_codes: 256
+  max_epochs: 2
+  patience: 2
+  reset_every: 50
