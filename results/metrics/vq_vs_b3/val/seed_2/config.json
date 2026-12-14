@@ -1,0 +1,32 @@
+{
+  "name": "vq_vs_b3",
+  "split": "val",
+  "models": [
+    "b3",
+    "vq"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "b3": {
+    "max_epochs": 50,
+    "patience": 10
+  },
+  "vq": {
+    "n_codes": 4096,
+    "code_dim": 8,
+    "d": 8,
+    "hidden": 128,
+    "w_target": 1.0,
+    "lr": 0.001,
+    "batch": 1024,
+    "max_epochs": 10,
+    "patience": 10,
+    "dead_frac": 0.04,
+    "reset_every": 200
+  },
+  "train_size": null,
+  "seed": 2
+}
