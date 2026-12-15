@@ -23,6 +23,7 @@ MODULES = {
     "b2": "flowtok.models.b2_linear",
     "b3": "flowtok.models.b3_mlp",
     "b4": "flowtok.models.b4_lightgbm",
+    "vq": "flowtok.models.vq",
 }
 
 
