@@ -1,6 +1,6 @@
 """B0 - Global median.
 
-Predicts the median of delta_rtt over the whole training split for every flow.
+Predicts the median of the training labels available when validation starts.
 It is the best constant prediction under the MAE: the floor, i.e. the error made
 without using any information about the flow.
 """
@@ -8,14 +8,14 @@ without using any information about the flow.
 import json
 import time
 
+from flowtok import prepare
+
 DEFAULTS = {}
 
 
 def train_median(con):
-    """Median of delta_rtt over the full training split (46.7 M flows)."""
-    return float(
-        con.execute("SELECT MEDIAN(delta_rtt) FROM fp WHERE split = 'train'").fetchone()[0]
-    )
+    condition = prepare.training_labels_at_validation(con)
+    return float(con.execute(f"SELECT MEDIAN(delta_rtt) FROM fp WHERE {condition}").fetchone()[0])
 
 
 def run(con, cfg, split, model_dir):

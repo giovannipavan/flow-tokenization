@@ -17,6 +17,8 @@ Settings (config block "b1"):
 
 import time
 
+from flowtok import prepare
+
 DEFAULTS = {"identifier": "L2", "orientation": "server_client", "min_flows": 1000}
 
 # SQL expressions of the two keys of a pair; {p} = table prefix, {x} = identifier column suffix
@@ -41,10 +43,11 @@ def run(con, cfg, split, model_dir):
     if orient not in ORIENTATIONS:
         raise ValueError(f"b1.orientation must be one of {list(ORIENTATIONS)}, not '{orient}'")
 
-    # --- Training: medians on the full training split ---
+    # Apply the cutoff before counting pairs and fitting all three fallback levels.
     t0 = time.time()
+    condition = prepare.training_labels_at_validation(con)
     global_median = float(
-        con.execute("SELECT MEDIAN(delta_rtt) FROM fp WHERE split = 'train'").fetchone()[0]
+        con.execute(f"SELECT MEDIAN(delta_rtt) FROM fp WHERE {condition}").fetchone()[0]
     )
     for level, x in [(1, ident), (2, "asn")]:
         k1, k2 = keys(orient, x)
@@ -52,7 +55,7 @@ def run(con, cfg, split, model_dir):
             CREATE OR REPLACE TEMP TABLE b1_level{level} AS
             SELECT {k1} AS k1, {k2} AS k2, MEDIAN(delta_rtt) AS med, COUNT(*) AS n
             FROM fp
-            WHERE split = 'train'
+            WHERE {condition}
             GROUP BY ALL
             HAVING COUNT(*) >= {min_flows}
         """)

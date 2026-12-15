@@ -177,6 +177,19 @@ def ended_by(limit, alias="f."):
     return f"epoch({alias}t_start) + {alias}an_duration_s <= {limit}"
 
 
+def validation_start(con):
+    """First validation start time, in epoch seconds."""
+    start = con.execute("SELECT MIN(epoch(t_start)) FROM fp WHERE split = 'val'").fetchone()[0]
+    if start is None:
+        raise ValueError("Cannot determine the label cutoff without validation flows.")
+    return start
+
+
+def training_labels_at_validation(con):
+    """B0 and B1 use all training flows that finished by the start of validation."""
+    return f"split = 'train' AND {ended_by(validation_start(con), '')}"
+
+
 def split_conditions(con, tune_start):
     """Tune boundary and SQL conditions of the sets.
 
@@ -184,7 +197,7 @@ def split_conditions(con, tune_start):
     (checkpoint selection) only if it had ended by the start of validation: its label must be
     known at that time (#26). The split dates do not change.
     """
-    val_start = con.execute("SELECT MIN(epoch(t_start)) FROM fp WHERE split = 'val'").fetchone()[0]
+    val_start = validation_start(con)
     train_ok, tune_ok = ended_by(tune_start, ""), ended_by(val_start, "")
     n_first, n_last, n_late_train, n_late_tune = con.execute(f"""
         SELECT COUNT(*) FILTER (WHERE epoch(t_start) <  {tune_start} AND {train_ok}),
