@@ -98,6 +98,33 @@ def test_token_medians_with_an_empty_token():
     np.testing.assert_allclose(medians, [2.0, 100.0, 7.0, 100.0])
 
 
+def test_final_checkpoint_reproduces_predictions(setup, tmp_path, monkeypatch):
+    train, tune = setup
+    monkeypatch.setattr(b3_mlp, "device", lambda: torch.device("cpu"))
+    meta = {"id_columns": ["id_a", "id_b", "id_c"]}
+    monkeypatch.setattr(m.data, "load_meta", lambda: meta)
+    monkeypatch.setattr(m.data, "n_codes_per_column", lambda meta: N_CODES)
+
+    def load(name, meta, train_size=None):
+        X, x, y = train if name == "train_enc" else tune
+        return np.arange(len(y)), X, np.exp(x[:, 0]), y
+
+    monkeypatch.setattr(m.b2_linear, "load", load)
+    monkeypatch.setattr(
+        m.evaluation, "register_numpy_predictions", lambda con, split, ids, p, tag: p
+    )
+    cfg = {**CFG, "shared_tables": False, "max_epochs": 2}
+    pred, _, _ = m.run(None, cfg, "val", tmp_path)
+
+    saved = torch.load(tmp_path / "vq.pt", map_location="cpu", weights_only=True)
+    model = m.FlowVQ(saved["n_codes"], saved["table_names"], 2, saved["cfg"])
+    model.load_state_dict(saved["state_dict"])
+    _, X, rtt, _ = load("val_enc", meta)
+    x = b3_mlp.numeric_inputs(rtt, saved["mu"], saved["sigma"], saved["s_lin"])
+    medians = saved["token_medians"].numpy()
+    np.testing.assert_allclose(np.maximum(medians[m.tokens(model, X, x)], -rtt), pred)
+
+
 def test_stops_after_patience(setup, scripted_tune):
     train, tune = setup
     _, history = run_fit(train, CFG, tune_data=tune, patience=2)
