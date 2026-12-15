@@ -38,6 +38,7 @@ import torch.nn as nn
 
 from flowtok import data, evaluation
 from flowtok.models import b2_linear  # load, rtt_transform, apply_rtt (same log transform as B2)
+from flowtok.prepare import RARE, UNK
 
 DEFAULTS = {
     "d": 8,  # embedding dimension
@@ -52,6 +53,7 @@ DEFAULTS = {
     "patience": 10,  # stop after this many epochs without improvement of the tune MAE
     "batch": 4096,
     "clip": True,  # prediction >= -start_rtt
+    "unk": "rare_or_zero",  # unseen values: RARE row if the table saw RARE in training, else zero vector ("as_is": own untrained row)
     "seed": 0,
     "train_size": None,  # None: train_enc; integer or "all": nested sample (data.load_encoded)
 }
@@ -82,8 +84,39 @@ def table_names(meta, shared):
     return [column_vocab[c] for c in columns]
 
 
+def unk_to_rare(X, names):
+    """Per column: True if its embedding table saw RARE in training (UNK will use the RARE row),
+    False otherwise (UNK will use a zero vector). Shared tables count all their columns."""
+    seen = {}
+    for j, k in enumerate(names):
+        seen[k] = seen.get(k, False) or bool((X[:, j] == RARE).any())
+    return [seen[k] for k in names]
+
+
+def set_unk_rule(module, unk_to_rare, n_columns):
+    """Store the UNK rule on a model: None -> own row (as before); else per column
+    True -> RARE row, False -> zero vector."""
+    module.unk_rule = unk_to_rare is not None
+    flags = unk_to_rare if module.unk_rule else [False] * n_columns
+    module.register_buffer("unk_to_rare", torch.tensor(flags, dtype=torch.bool), persistent=False)
+
+
+def column_embeddings(module, x_cat):
+    """One (B, d) embedding per column of x_cat, with the UNK rule of the model applied."""
+    if not module.unk_rule:
+        return [module.emb[k](x_cat[:, j]) for j, k in enumerate(module.table_names)]
+    unk = x_cat == UNK
+    x_cat = x_cat.masked_fill(unk & module.unk_to_rare, RARE)
+    keep = (~(unk & ~module.unk_to_rare)).float()  # 0 where UNK must be a zero vector
+    return [
+        module.emb[k](x_cat[:, j]) * keep[:, j : j + 1] for j, k in enumerate(module.table_names)
+    ]
+
+
 class MLP(nn.Module):
-    def __init__(self, n_codes, d, hidden, initial_output, table_names, n_num, init="he"):
+    def __init__(
+        self, n_codes, d, hidden, initial_output, table_names, n_num, init="he", unk_to_rare=None
+    ):
         super().__init__()
         size = dict(zip(table_names, n_codes, strict=True))  # shared columns have the same size
         self.table_names = list(table_names)
@@ -103,10 +136,11 @@ class MLP(nn.Module):
         self.out = nn.Linear(width_in, 1)  # starts as B0: weights 0, bias = median
         nn.init.zeros_(self.out.weight)
         nn.init.constant_(self.out.bias, initial_output)
+        set_unk_rule(self, unk_to_rare, len(self.table_names))
 
     def forward(self, x_cat, x_num):
         """x_cat: (B, 13) integer codes; x_num: (B, n_num) continuous inputs."""
-        parts = [self.emb[k](x_cat[:, j]) for j, k in enumerate(self.table_names)]
+        parts = column_embeddings(self, x_cat)
         h = self.body(torch.cat(parts + [x_num], dim=1))
         return self.out(h).squeeze(1)
 
@@ -125,8 +159,10 @@ def numeric_inputs(rtt, mu, sigma, s_lin):
 
 
 @torch.no_grad()
-def predict(model, X, x, block=500_000):
-    """Predictions in blocks (validation has 10 M rows); numpy in, numpy out."""
+def predict(model, X, x, block=None):
+    """Predictions in blocks (validation has 10 M rows); numpy in, numpy out.
+    The block size can be set by the model (predict_block): smaller for the transformer."""
+    block = block or getattr(model, "predict_block", 500_000)
     model.eval()
     dev = next(model.parameters()).device
     out = []
@@ -164,6 +200,7 @@ def fit(
     on_epoch=None,
     n_check=500_000,
     print_every=5,
+    build_model=None,
 ):
     """Train the MLP (AdamW, L1 loss, cosine schedule over cfg["max_epochs"] epochs.
 
@@ -180,15 +217,21 @@ def fit(
     """
     dev = device()
     torch.manual_seed(int(cfg["seed"]))  # initial weights and batch order
-    model = MLP(
-        n_codes,
-        int(cfg["d"]),
-        list(cfg["hidden"]),
-        initial_output,
-        names,
-        n_num=x.shape[1],
-        init=cfg["init"],
-    ).to(dev)
+    rule = unk_to_rare(X, names) if cfg.get("unk") == "rare_or_zero" else None
+    if build_model is None:
+        model = MLP(
+            n_codes,
+            int(cfg["d"]),
+            list(cfg["hidden"]),
+            initial_output,
+            names,
+            n_num=x.shape[1],
+            init=cfg["init"],
+            unk_to_rare=rule,
+        )
+    else:  # another architecture with the same inputs and training (e.g. B5)
+        model = build_model(n_codes, names, x.shape[1], initial_output, rule, cfg)
+    model = model.to(dev)
     opt = torch.optim.AdamW(
         model.parameters(), lr=cfg["lr"], weight_decay=float(cfg["weight_decay"])
     )
@@ -264,9 +307,9 @@ def fit(
 # =============================================================================
 
 
-def run(con, cfg, split, model_dir):
+def run(con, cfg, split, model_dir, build_model=None, tag="b3", label="B3 MLP (L1)", defaults=None):
     """Final model: trained on train_enc with early stopping on tune_enc, best checkpoint kept."""
-    cfg = {**DEFAULTS, **cfg}
+    cfg = {**(defaults or DEFAULTS), **cfg}
     meta = data.load_meta()
     n_codes = data.n_codes_per_column(meta)
     names = table_names(meta, cfg["shared_tables"])
@@ -301,6 +344,7 @@ def run(con, cfg, split, model_dir):
         initial,
         tune_data=(X_tu, x_tu, y_tu, -rtt_tu if cfg["clip"] else None),
         patience=int(cfg["patience"]),
+        build_model=build_model,
     )
     train_time = time.time() - t0
     best = min(history, key=lambda r: r["tune_mae"])
@@ -316,7 +360,7 @@ def run(con, cfg, split, model_dir):
     n_clipped = int((pred < -rtt_ev).sum())
     if cfg["clip"]:
         pred = np.maximum(pred, -rtt_ev)  # end_rtt >= 0
-    table = evaluation.register_numpy_predictions(con, split, row_ev, pred, "pred_b3")
+    table = evaluation.register_numpy_predictions(con, split, row_ev, pred, f"pred_{tag}")
 
     checkpoint = {
         "best_epoch": best["epoch"],
@@ -333,14 +377,15 @@ def run(con, cfg, split, model_dir):
             "sigma": sigma,
             "s_lin": s_lin,
             "id_columns": meta["id_columns"],
+            "unk_to_rare": model.unk_to_rare.tolist() if model.unk_rule else None,
             "cfg": cfg,
             **checkpoint,
         },
-        model_dir / "b3.pt",
+        model_dir / f"{tag}.pt",
     )
 
     info = {
-        "model": "B3 MLP (L1)",
+        "model": label,
         "n_params": int(sum(p.numel() for p in model.parameters())),
         "train_time_s": round(train_time, 1),
         "n_train_flows": int(len(y_tr)),

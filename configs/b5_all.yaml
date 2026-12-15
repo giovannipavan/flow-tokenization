@@ -1,0 +1,6 @@
+# B5 on all training flows (same folder as B2-B4 on all flows)
+name: lc_all
+seeds: [0, 1, 2]
+train_size: all
+models: [b5]
+b5: {max_epochs: 50, patience: 10}

@@ -1,0 +1,6 @@
+# B5 at 10M flows (same folder as B2-B4 at 10M)
+name: lc_10m
+seeds: [0, 1, 2]
+train_size: 10000000
+models: [b5]
+b5: {max_epochs: 50, patience: 10}
