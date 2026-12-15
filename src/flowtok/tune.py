@@ -8,8 +8,22 @@ results/tuning/<name>/. The chosen values are then copied by hand into the confi
 """
 
 import argparse
+import multiprocessing as mp
 
 from flowtok import config, models, paths
+
+
+def tune_model(name, model_cfg, settings, out_dir):
+    """Load the model and run its search inside the child process."""
+    module = models.get(name)
+    if not hasattr(module, "tune"):
+        raise SystemExit(f"Model '{name}' has no hyperparameter search.")
+    table = module.tune(model_cfg, {**settings, "out_dir": str(out_dir)})
+    table.to_csv(out_dir / f"{name}.csv", index=False)
+    if len(table) <= 30:
+        print(table.to_string(index=False))
+    else:
+        print(f"  {len(table)} rows saved to {out_dir / f'{name}.csv'}")
 
 
 def main():
@@ -24,19 +38,15 @@ def main():
 
     out_dir = paths.TUNING_DIR / cfg["name"]
     out_dir.mkdir(parents=True, exist_ok=True)
-    for m, settings in tuning.items():
-        module = models.get(m)
-        if not hasattr(module, "tune"):
-            raise SystemExit(f"Model '{m}' has no hyperparameter search.")
-        print(f"\n=== tuning {m} ===")
-        table = module.tune(cfg.get(m, {}), {**settings, "out_dir": str(out_dir)})
-        table.to_csv(out_dir / f"{m}.csv", index=False)
-        if (
-            len(table) <= 30
-        ):  # small grids (B2, B4): show them; long tables (B3 curves): only the file
-            print(table.to_string(index=False))
-        else:
-            print(f"  {len(table)} rows saved to {out_dir / f'{m}.csv'}")
+    # As in run_baselines, keep PyTorch and LightGBM's OpenMP runtimes in separate processes.
+    ctx = mp.get_context("spawn")
+    for name, settings in tuning.items():
+        print(f"\n=== tuning {name} ===", flush=True)
+        process = ctx.Process(target=tune_model, args=(name, cfg.get(name, {}), settings, out_dir))
+        process.start()
+        process.join()
+        if process.exitcode != 0:
+            raise SystemExit(f"Tuning {name} failed (exit code {process.exitcode}).")
     print(f"\nTables in {out_dir}")
 
 
