@@ -1,8 +1,9 @@
+import json
 import math
 
 import pytest
 
-from flowtok import data
+from flowtok import data, paths
 
 N_FIRST = 42_057_617  # flows in the first 90 % of train (current data)
 
@@ -33,3 +34,13 @@ def test_set_from_an_older_preparation_is_rejected():
     with pytest.raises(ValueError, match="not written by the current preparation"):
         data.load_encoded("test_enc", META)  # refused before reading any file
     data.check_current("val_enc", META)  # sets of the current preparation are accepted
+
+
+def test_training_cannot_reuse_encodings_from_before_the_label_cutoffs(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "ENC_DIR", tmp_path)
+    path = tmp_path / "meta.json"
+    path.write_text(json.dumps(META))
+    with pytest.raises(ValueError, match="flowtok.prepare"):
+        data.load_meta()
+    path.write_text(json.dumps({**META, "n_train_label_late": 0, "n_tune_label_late": 0}))
+    assert data.load_meta()["rows"] == META["rows"]

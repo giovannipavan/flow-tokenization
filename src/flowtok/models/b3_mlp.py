@@ -454,7 +454,10 @@ def tune(cfg, settings):
             f"stopped after epoch {history[-1]['epoch']}",
             flush=True,
         )
-        rows += [{"seed": int(seed), "max_epochs": max_epochs, **r} for r in history]
+        rows += [
+            {"seed": int(seed), "max_epochs": max_epochs, "n_train_flows": len(d["y"]), **r}
+            for r in history
+        ]
     return pd.DataFrame(rows)
 
 

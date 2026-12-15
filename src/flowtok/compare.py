@@ -12,6 +12,7 @@ results/metrics/<run>/<split>/comparison.csv.
 """
 
 import argparse
+import json
 from itertools import combinations
 
 import numpy as np
@@ -28,8 +29,13 @@ def load_seeds(run, split, metrics_dir=None):
     for seed_dir in sorted(base.glob("seed_*")):
         seed = int(seed_dir.name.removeprefix("seed_"))
         for f in sorted(seed_dir.glob("*_subgroups.csv")):
-            table = pd.read_csv(f)[["subgroup", "mae"]]
-            table["model"] = f.name.removesuffix("_subgroups.csv")
+            table = pd.read_csv(f)[["subgroup", "n", "mae"]]
+            name = f.name.removesuffix("_subgroups.csv")
+            table["model"] = name
+            if name not in ("b0", "b1"):  # medians intentionally use the full eligible period
+                info = json.loads((seed_dir / f"{name}.json").read_text())
+                for key in ("n_train_flows", "n_tune_flows"):
+                    table[key] = info.get(key)
             table["seed"] = seed
             parts.append(table)
     if not parts:
@@ -39,9 +45,22 @@ def load_seeds(run, split, metrics_dir=None):
 
 def paired(results, a, b):
     """Paired comparison of models a and b, one row per subgroup."""
-    wide = results.pivot_table(index=["subgroup", "seed"], columns="model", values="mae")
-    if a not in wide or b not in wide:
-        raise SystemExit(f"Missing model: found {list(wide.columns)}.")
+    common = set(results.loc[results.model == a, "seed"]) & set(
+        results.loc[results.model == b, "seed"]
+    )
+    if not common:
+        raise SystemExit(f"No common seeds for {a} and {b}.")
+    pair = results[results.model.isin([a, b]) & results.seed.isin(common)]
+    for key in ("n_train_flows", "n_tune_flows"):
+        if key in pair and pair[key].nunique() > 1:
+            raise SystemExit(
+                f"{a} and {b} have different {key} counts. Use a separate run name per sample."
+            )
+    if pair.groupby("subgroup")["n"].nunique().gt(1).any():
+        raise SystemExit(
+            f"{a} and {b} have different evaluation counts. Check the splits and subgroups."
+        )
+    wide = pair.pivot(index=["subgroup", "seed"], columns="model", values="mae")
     wide = wide[[a, b]].dropna()  # only the seeds run for both models
     rows = []
     for subgroup in evaluation.SUBGROUPS:

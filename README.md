@@ -93,7 +93,13 @@ uv run python -m flowtok.prepare                             # flows_prepared ->
 uv run python -m flowtok.run_baselines configs/default.yaml   # train, evaluate and save the baselines
 ```
 
-`build_prepared` cleans the raw flows (drops `start_rtt = 0` or `end_rtt = 0`), assigns the splits,
+If your files predate the label cutoffs, run `uv run python -m flowtok.build_prepared --overwrite`
+and then `uv run python -m flowtok.prepare` once before launching jobs. Wait for preparation
+to finish. Training uses labels available by the start of tune. Checkpoint selection uses
+tune labels available by the start of validation. Use a fresh experiment name after a rebuild
+so new runs stay separate from earlier results.
+
+`build_prepared` cleans the raw flows (keeps positive start and end RTTs), assigns the splits,
 computes the IP prefixes, fits the service ports on the training split and orients every flow
 server/client. Options (all optional, `--help` lists them):
 
@@ -178,7 +184,8 @@ b4:
   which is part of 10 M) and the `train_enc` size gives exactly `train_enc`. The tune set is always
   the same 1 M flows. This setting applies to B2, B3 and B4. B0 and B1 use all training flows
   that ended by the start of validation, including when scoring on test.
-  The hyperparameter search (`flowtok.tune`) still uses `train_enc` for now.
+  Grid search and Optuna use the same `train_size` as final training. Grid results show the
+  actual count in `n_train_flows`. Use a distinct run name for each size.
 - one block per model with its hyperparameters (missing values take the defaults written
   at the top of each model file).
   Write small numbers with a decimal point (`1.0e-5`, not `1e-5`): without it YAML reads them as text.
@@ -228,7 +235,7 @@ Columns of `results/metrics/<run>/<split>/comparison.csv`:
 B0 and B1 are deterministic (same result for every seed), so the spread of their differences comes
 from the other model only. Runs without a seed (`seed = default`) are not used by `compare`.
 
-**Hyperparameter search.** The values in `default.yaml` were chosen on `tune_enc`, never on
+**Hyperparameter search.** Use the tuning split to select the settings for B2 and B4.
 
 
 ```bash
@@ -269,10 +276,10 @@ file. For older checkpoints, also pass the original training folder with `--enco
 Only the table sizes can be checked for older checkpoints.
 
 **Hyperparameter search for B3 (Optuna).** `flowtok.hpo` searches learning rate, embedding size `d`,
-hidden width and weight decay on `tune_enc`. Every trial trains B3 on `train_enc` with the proposed
-values over the full cosine schedule and is scored by the tune MAE at the last epoch, as the final
-model; trials clearly worse than the median of the previous ones at the same epoch are stopped
-early (pruning). The search space and the settings are in the `hpo` block of the config.
+hidden width and weight decay on `tune_enc`. Each trial trains B3 on the configured training
+sample and reports the best tune MAE reached before stopping. Optuna can prune trials
+that perform poorly compared with earlier trials at the same epoch. The search space
+and the settings are in the `hpo` block of the config.
 
 ```bash
 uv run python -m flowtok.hpo configs/b3_hpo_smoke.yaml --n-trials 3   # 3 epochs, a few minutes: check the setup
