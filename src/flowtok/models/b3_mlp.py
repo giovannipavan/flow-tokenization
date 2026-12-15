@@ -36,7 +36,7 @@ import pandas as pd
 import torch
 import torch.nn as nn
 
-from flowtok import data, evaluation
+from flowtok import data, evaluation, paths
 from flowtok.models import b2_linear  # load, rtt_transform, apply_rtt (same log transform as B2)
 from flowtok.prepare import RARE, UNK
 
@@ -297,6 +297,7 @@ def run(con, cfg, split, model_dir):
     meta = data.load_meta()
     n_codes = data.n_codes_per_column(meta)
     names = table_names(meta, cfg["shared_tables"])
+    value_map = pd.read_parquet(paths.ENC_DIR / "value_map.parquet").to_dict("list")
 
     print(f"  loading train_enc, tune_enc and {split}_enc ...", flush=True)
     _, X_tr, rtt_tr, y_tr = b2_linear.load("train_enc", meta, cfg.get("train_size"))
@@ -360,6 +361,7 @@ def run(con, cfg, split, model_dir):
             "sigma": sigma,
             "s_lin": s_lin,
             "id_columns": meta["id_columns"],
+            "value_map": value_map,
             "unk_to_rare": model.unk_to_rare.tolist() if model.unk_rule else None,
             "cfg": cfg,
             **checkpoint,

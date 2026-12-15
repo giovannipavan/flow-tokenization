@@ -11,18 +11,19 @@ Usage:
 
 Nothing is estimated on the new flows: categories keep the codes of the training run (values
 never seen in training -> UNK), start_rtt uses the mu, sigma and s_lin saved in b3.pt, and the
-predictions are clipped at -start_rtt as in training. The encoded folder must be the one the
-model was trained with: after regenerating the data, codes change and the check below fails.
+predictions are clipped at -start_rtt as in training. New checkpoints include the training
+value map. For an older model, pass the original training folder with --encoded-dir.
 """
 
 import argparse
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import torch
 
-from flowtok import db, paths, prepare
+from flowtok import db, prepare
 from flowtok.models import b3_mlp
 
 
@@ -45,7 +46,7 @@ def load_model(path):
 
 
 def check_codes(value_map, ckpt):
-    """The value map must match the embedding tables of the model (same number of codes)."""
+    """Check table sizes and, when available, the actual assignment of codes to values."""
     column_vocab = {c: name for name, cols in prepare.VOCAB_COLUMNS.items() for c in cols}
     sizes = value_map.groupby("vocab")["code"].max() + 1
     expected = [
@@ -56,6 +57,30 @@ def check_codes(value_map, ckpt):
             "The value map does not match the model: use the encoded folder the model was "
             f"trained with (codes per column: model {list(ckpt['n_codes'])}, map {expected})."
         )
+    if "value_map" in ckpt:
+        keys = ["vocab", "value"]
+        saved = pd.DataFrame(ckpt["value_map"]).set_index(keys)["code"].sort_index()
+        supplied = value_map.set_index(keys)["code"].sort_index()
+        if not supplied.equals(saved):
+            raise ValueError("The value map does not match the model's training codes.")
+
+
+def load_value_map(ckpt, encoded_dir=None):
+    """Use the training map even if the local data directory has since been regenerated."""
+    if encoded_dir is None:
+        if "value_map" not in ckpt:
+            raise ValueError(
+                "Older checkpoint. Pass the original training folder with --encoded-dir."
+            )
+        return pd.DataFrame(ckpt["value_map"])
+    value_map = pd.read_parquet(encoded_dir / "value_map.parquet")
+    check_codes(value_map, ckpt)
+    if "value_map" not in ckpt:
+        warnings.warn(
+            "Older checkpoint. The table sizes match, but we cannot verify the original code assignments.",
+            stacklevel=2,
+        )
+    return value_map
 
 
 def check_unique_flows(df):
@@ -92,15 +117,13 @@ def main():
     parser.add_argument(
         "--encoded-dir",
         type=Path,
-        default=paths.ENC_DIR,
-        help="encoded folder of the training run (value_map.parquet)",
+        help="original training folder containing value_map.parquet (required for older models)",
     )
     parser.add_argument("--out", type=Path, default=None, help="optional parquet of predictions")
     args = parser.parse_args()
 
     model, ckpt = load_model(args.model)
-    value_map = pd.read_parquet(args.encoded_dir / "value_map.parquet")
-    check_codes(value_map, ckpt)
+    value_map = load_value_map(ckpt, args.encoded_dir)
     df = encode(db.connect(), args.prepared, value_map)
     check_unique_flows(df)
     pred = predict_flows(model, ckpt, df)
