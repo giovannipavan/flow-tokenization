@@ -415,7 +415,7 @@ def run(con, cfg, split, model_dir, tag="vq", label="VQ-VAE (one token per flow)
             "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
             "n_codes": n_codes,
             "table_names": names,
-            "token_medians": medians,
+            "token_medians": torch.from_numpy(medians),
             "mu": mu,
             "sigma": sigma,
             "s_lin": s_lin,
