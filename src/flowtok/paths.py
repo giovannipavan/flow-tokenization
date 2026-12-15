@@ -42,8 +42,10 @@ DUCKDB_TMP = DATA_ROOT / "duckdb_tmp"  # DuckDB spill files can be large: keep t
 # Configurations
 CONFIG_DIR = PROJECT_ROOT / "configs"
 
-# Outputs
-RESULTS_DIR = PROJECT_ROOT / "results"
+# Keep cluster jobs separate from one another and from the checked-in results.
+RESULTS_DIR = (
+    Path(os.environ.get("FLOWTOK_RESULTS_DIR") or PROJECT_ROOT / "results").expanduser().resolve()
+)
 METRICS_DIR = RESULTS_DIR / "metrics"  # committed
 TUNING_DIR = RESULTS_DIR / "tuning"  # committed
 MODELS_DIR = RESULTS_DIR / "models"  # not committed
