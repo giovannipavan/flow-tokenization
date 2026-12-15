@@ -261,6 +261,13 @@ records `best_epoch` and `stopped_epoch`. In `results/figures/b3_training_curves
 the best epoch (the weights that are kept) and an x the epoch where training stopped; the learning
 rate is shown below. The model weights are not committed.
 
+**B3 on new flows.** An unseen category uses the learned `RARE` embedding if its table saw
+rare values in training, or a zero vector otherwise. New `b3.pt` files include this rule and
+the training value map. Prepare new flows with `--ports-from` pointing to the original
+`preparation_config.json`, then run `flowtok.infer` with the saved model and the new prepared
+file. For older checkpoints, also pass the original training folder with `--encoded-dir`.
+Only the table sizes can be checked for older checkpoints.
+
 **Hyperparameter search for B3 (Optuna).** `flowtok.hpo` searches learning rate, embedding size `d`,
 hidden width and weight decay on `tune_enc`. Every trial trains B3 on `train_enc` with the proposed
 values over the full cosine schedule and is scored by the tune MAE at the last epoch, as the final
