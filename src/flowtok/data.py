@@ -11,8 +11,17 @@ from flowtok import paths
 
 def load_meta():
     """meta.json written by prepare: features, vocabulary sizes, row counts."""
-    with open(paths.ENC_DIR / "meta.json", encoding="utf-8") as f:
-        return json.load(f)
+    path = paths.ENC_DIR / "meta.json"
+    if not path.exists():
+        raise ValueError("No complete encoding found. Run `python -m flowtok.prepare` first.")
+    with open(path, encoding="utf-8") as f:
+        meta = json.load(f)
+    if not {"n_train_label_late", "n_tune_label_late"} <= meta.keys():
+        raise ValueError(
+            "These encodings predate the label cutoffs. Rebuild with "
+            "`python -m flowtok.build_prepared --overwrite` and `python -m flowtok.prepare`."
+        )
+    return meta
 
 
 def load_vocabularies():

@@ -319,6 +319,9 @@ def main():
 
     print("\n[3/7] Value map")
     map_df = build_value_map(con, vocab, seen)
+    # Invalidate the previous run before writing any new files. A failed rebuild must
+    # not leave a mix of old and new codes that looks ready to train on.
+    (ENC_DIR / "meta.json").unlink(missing_ok=True)
     map_df.to_parquet(ENC_DIR / "value_map.parquet", index=False)
 
     print("\n[4/7] Tune boundary and samples")

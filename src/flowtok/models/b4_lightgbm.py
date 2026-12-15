@@ -195,6 +195,7 @@ def tune(cfg, tuning):
         )
         row = {
             **setting,
+            "n_train_flows": len(train),
             "best_trees": model.best_iteration,
             "tune_mae": round(model.best_score["tune"]["l1"], 4),
             "seconds": round(time.time() - t0),

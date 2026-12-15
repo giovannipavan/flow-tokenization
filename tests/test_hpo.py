@@ -1,19 +1,32 @@
 """flowtok.hpo reads train_size like run_baselines."""
 
 import numpy as np
+import optuna
+import pytest
 
-from flowtok import hpo
+from flowtok import config, hpo
 from flowtok.models import b3_mlp
 
 
 def test_top_level_train_size_reaches_the_model():
     cfg = {"train_size": 1_000_000, "b3": {"seed": 0}}
-    assert hpo.model_block(cfg, "b3") == {"seed": 0, "train_size": 1_000_000}
+    assert config.model_block(cfg, "b3") == {"seed": 0, "train_size": 1_000_000}
+    assert config.model_block(cfg, "b0") == config.model_block(cfg, "b1") == {}
 
 
 def test_without_train_size_the_block_is_unchanged():
     cfg = {"train_size": None, "b3": {"seed": 0}}
-    assert hpo.model_block(cfg, "b3") == {"seed": 0}
+    assert config.model_block(cfg, "b3") == {"seed": 0}
+
+
+def test_resuming_with_another_training_size_is_rejected():
+    study = optuna.create_study()
+    trial = study.ask()
+    trial.set_user_attr("n_train_flows", 2063)
+    study.tell(trial, 1.5)
+    hpo.check_study_size(study, 2063)
+    with pytest.raises(SystemExit, match="2,063.*9,017"):
+        hpo.check_study_size(study, 9017)
 
 
 def test_b3_trial_uses_its_own_patience(monkeypatch):
