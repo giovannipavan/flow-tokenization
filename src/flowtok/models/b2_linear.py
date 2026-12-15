@@ -8,9 +8,8 @@ encoding followed by a dot product). Server and client columns have separate tab
 when they share a vocabulary, because the same site can have a different effect in the two
 roles. An L2 penalty (weight decay, `lambda`) applies to the tables only.
 
-The final model is trained on train_enc + tune_enc for a fixed number of epochs; the
-learning rate is multiplied by `gamma` after each epoch. The settings were chosen on
-tune_enc with `tune` (lambda grid, early stopping).
+Training uses the configured training sample. The learning rate is multiplied by
+`gamma` after each epoch. The checkpoint with the lowest tune MAE is kept.
 """
 
 import copy
@@ -303,7 +302,12 @@ def tune(cfg, tuning):
             patience=int(tuning["patience"]),
         )
         rows.append(
-            {"lambda": lam, "best_epoch": best_epoch, "tune_mae": float(history["tune_mae"].min())}
+            {
+                "lambda": lam,
+                "best_epoch": best_epoch,
+                "tune_mae": float(history["tune_mae"].min()),
+                "n_train_flows": len(y_tr),
+            }
         )
     table = pd.DataFrame(rows)
     table["gap_to_best"] = table["tune_mae"] - table["tune_mae"].min()

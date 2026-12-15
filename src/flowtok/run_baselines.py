@@ -69,12 +69,10 @@ def run_dirs(cfg):
 
 def model_config(cfg, m):
     """Config block of model m, with the seed and the training size of this run if the model uses them."""
-    block = dict(cfg.get(m, {}))
+    block = config.model_block(cfg, m)
     defaults = getattr(models.get(m), "DEFAULTS", {})
     if cfg["seed"] is not None and "seed" in defaults:
         block["seed"] = cfg["seed"]
-    if cfg.get("train_size") is not None and "train_size" in defaults:
-        block["train_size"] = cfg["train_size"]
     return block
 
 
@@ -123,7 +121,7 @@ def run_model(cfg, m):
     summary = {
         **{k: float(overall[k]) for k in evaluation.METRICS},
         "seed": cfg["seed"],
-        "train_size": cfg.get("train_size"),
+        "train_size": block.get("train_size"),
         "git_commit": git_commit(),
         "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "n_flows": int(overall["n"]),

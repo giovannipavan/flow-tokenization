@@ -38,7 +38,7 @@ def test_infer_uses_training_codes_and_scaling(tmp_path):
     # randomize it too, otherwise every flow gets the same prediction and the test proves nothing
     torch.manual_seed(0)
     cfg = {"d": 2, "hidden": [8], "clip": True}
-    model = b3_mlp.MLP([5] * 13, 2, [8], 0.0, prepare.CAT_FEATURES, 2)
+    model = b3_mlp.MLP([5] * 13, 2, [8], 0.0, prepare.CAT_FEATURES, 2, unk_to_rare=[False] * 13)
     torch.nn.init.normal_(model.out.weight)
     torch.nn.init.constant_(model.out.bias, 1.0)
 
@@ -57,13 +57,15 @@ def test_infer_uses_training_codes_and_scaling(tmp_path):
         "sigma": 1.0,
         "s_lin": 30.0,
         "id_columns": ID_COLUMNS,
+        "unk_to_rare": model.unk_to_rare.tolist(),
+        "value_map": value_map.to_dict("list"),
         "cfg": cfg,
     }
     torch.save(ckpt, tmp_path / "b3.pt")
     del model
 
     loaded, saved = infer.load_model(tmp_path / "b3.pt")
-    infer.check_codes(value_map, saved)
+    pd.testing.assert_frame_equal(infer.load_value_map(saved), value_map)
     np.testing.assert_allclose(infer.predict_flows(loaded, saved, enc), before, rtol=1e-6)
 
 
@@ -79,6 +81,35 @@ def test_wrong_value_map_is_rejected():
     ckpt = {"n_codes": [6] * 13, "id_columns": ID_COLUMNS}
     with pytest.raises(ValueError, match="does not match the model"):
         infer.check_codes(value_map, ckpt)
+
+
+def test_swapped_codes_rejected_even_when_table_sizes_match(tmp_path):
+    value_map = pd.DataFrame(
+        [
+            (name, value, code)
+            for name in prepare.VOCAB_COLUMNS
+            for value, code in [("a", 4), ("b", 5)]
+        ],
+        columns=["vocab", "value", "code"],
+    )
+    ckpt = {"n_codes": [6] * 13, "id_columns": ID_COLUMNS, "value_map": value_map.to_dict("list")}
+    infer.check_codes(value_map.iloc[::-1], ckpt)  # row order has no meaning
+    value_map.loc[value_map.vocab == "application", "code"] = [5, 4]
+    value_map.to_parquet(tmp_path / "value_map.parquet")
+    with pytest.raises(ValueError, match="does not match"):
+        infer.load_value_map(ckpt, tmp_path)
+
+
+def test_legacy_model_requires_explicit_training_folder(tmp_path):
+    ckpt = {"n_codes": [5] * 13, "id_columns": ID_COLUMNS}
+    with pytest.raises(ValueError, match="--encoded-dir"):
+        infer.load_value_map(ckpt)
+    value_map = pd.DataFrame(
+        [(name, "a", 4) for name in prepare.VOCAB_COLUMNS], columns=["vocab", "value", "code"]
+    )
+    value_map.to_parquet(tmp_path / "value_map.parquet")
+    with pytest.warns(UserWarning, match="cannot verify"):
+        pd.testing.assert_frame_equal(infer.load_value_map(ckpt, tmp_path), value_map)
 
 
 MODEL = paths.MODELS_DIR / "default" / "seed_0" / "b3.pt"  # the final runs (configs/default.yaml)

@@ -4,7 +4,7 @@ Usage:  uv run python -m flowtok.hpo configs/b3_hpo.yaml --n-trials 20
 
 The `hpo` block of the config gives the model, the training settings (max_epochs, seed) and the
 search space. Every trial trains the model on train_enc with the proposed hyperparameters and
-returns the tune MAE at the last epoch; trials clearly worse than the median of the previous ones
+returns the best tune MAE; trials clearly worse than the median of the previous ones
 at the same epoch are stopped early (pruning). The study is stored in a file, so a search can be
 resumed and several jobs can work on the same study (give each job its own --sampler-seed).
 Outputs in results/tuning/<name>/: optuna_trials.csv (all trials) and optuna.log (the study).
@@ -44,12 +44,15 @@ def suggest(trial, space):
     return params
 
 
-def model_block(cfg, m):
-    """Config block of the searched model, with the top-level train_size (as run_baselines)."""
-    block = dict(cfg.get(m, {}))
-    if cfg.get("train_size") is not None:
-        block["train_size"] = cfg["train_size"]
-    return block
+def check_study_size(study, n_train):
+    """A resumed study must rank trials trained on the same sample size."""
+    for trial in study.get_trials(deepcopy=False):
+        previous = trial.user_attrs.get("n_train_flows")
+        if previous is not None and previous != n_train:
+            raise SystemExit(
+                f"Trial {trial.number} used {previous:,} training flows. This run uses {n_train:,}. "
+                "Choose a different experiment name for the new sample."
+            )
 
 
 def main():
@@ -95,12 +98,14 @@ def main():
     )
     # a different seed when resuming, so the sampler does not propose the same values again
     study.sampler = optuna.samplers.TPESampler(seed=sampler_seed + len(study.trials))
-    block = model_block(cfg, m)
+    block = config.model_block(cfg, m)
     objective = module.hpo_objective(block, hpo)
     n_train = objective.n_train_flows
+    check_study_size(study, n_train)
     print(f"  training flows: {n_train:,} (train_size: {block.get('train_size') or 'train_enc'})")
 
     def run_trial(trial):
+        trial.set_user_attr("n_train_flows", n_train)
         params = suggest(trial, hpo["search_space"])
         print(f"\n=== trial {trial.number}: {params} ===", flush=True)
 
@@ -113,7 +118,6 @@ def main():
         best = min(history, key=lambda r: r["tune_mae"])
         trial.set_user_attr("best_epoch", best["epoch"])
         trial.set_user_attr("stopped_epoch", history[-1]["epoch"])
-        trial.set_user_attr("n_train_flows", n_train)
         return value
 
     study.optimize(run_trial, n_trials=args.n_trials)

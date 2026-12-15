@@ -14,6 +14,7 @@ import torch
 import torch.nn as nn
 
 from flowtok.models import b3_mlp
+from flowtok.prepare import RARE, UNK
 
 DEFAULTS = {
     **{k: v for k, v in b3_mlp.DEFAULTS.items() if k not in ("hidden", "init")},
@@ -25,6 +26,26 @@ DEFAULTS = {
     "lr": 1e-3,
     "batch": 1024,
 }
+
+
+def set_unk_rule(module, unk_to_rare, n_columns):
+    """Store the UNK rule of B3 on the model: None -> own row; else per column
+    True -> RARE row, False -> zero vector."""
+    module.unk_rule = unk_to_rare is not None
+    flags = unk_to_rare if module.unk_rule else [False] * n_columns
+    module.register_buffer("unk_to_rare", torch.tensor(flags, dtype=torch.bool), persistent=False)
+
+
+def column_embeddings(module, x_cat):
+    """One (B, d) embedding per column of x_cat, with the UNK rule of the model applied."""
+    if not module.unk_rule:
+        return [module.emb[k](x_cat[:, j]) for j, k in enumerate(module.table_names)]
+    unk = x_cat == UNK
+    x_cat = x_cat.masked_fill(unk & module.unk_to_rare, RARE)
+    keep = (~(unk & ~module.unk_to_rare)).float()  # 0 where UNK must be a zero vector
+    return [
+        module.emb[k](x_cat[:, j]) * keep[:, j : j + 1] for j, k in enumerate(module.table_names)
+    ]
 
 
 class Transformer(nn.Module):
@@ -53,11 +74,11 @@ class Transformer(nn.Module):
         self.out = nn.Linear(d, 1)  # starts as B0: weights 0, bias = median
         nn.init.zeros_(self.out.weight)
         nn.init.constant_(self.out.bias, initial_output)
-        b3_mlp.set_unk_rule(self, unk_to_rare, len(self.table_names))
+        set_unk_rule(self, unk_to_rare, len(self.table_names))
 
     def forward(self, x_cat, x_num):
         """x_cat: (B, 13) integer codes; x_num: (B, n_num) continuous inputs."""
-        tokens = torch.stack(b3_mlp.column_embeddings(self, x_cat), dim=1) + self.column
+        tokens = torch.stack(column_embeddings(self, x_cat), dim=1) + self.column
         cls = self.cls.expand(len(x_cat), -1, -1)
         h = self.encoder(torch.cat([cls, tokens, self.num(x_num).unsqueeze(1)], dim=1))
         return self.out(self.norm(h[:, 0])).squeeze(1)

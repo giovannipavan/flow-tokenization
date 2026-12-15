@@ -1,6 +1,6 @@
 # B3 (MLP): final model and training curves with the same settings.
 #   final model:     uv run python -m flowtok.run_baselines configs/b3.yaml [--seed N]
-#   training curves: uv run python -m flowtok.tune configs/b3.yaml
+#   training curves: run each seed above, then use flowtok.plots on the saved b3_history.csv files
 name: b3
 split: val
 models: [b3]

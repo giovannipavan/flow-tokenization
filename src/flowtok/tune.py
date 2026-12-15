@@ -33,7 +33,7 @@ def main():
     tuning = cfg.get("tuning", {})
     if not tuning:
         raise SystemExit(
-            'Nothing to tune: add a "tuning" block to the config (see configs/default.json).'
+            'Nothing to tune: add a "tuning" block to the config (see configs/default.yaml).'
         )
 
     out_dir = paths.TUNING_DIR / cfg["name"]
@@ -42,7 +42,8 @@ def main():
     ctx = mp.get_context("spawn")
     for name, settings in tuning.items():
         print(f"\n=== tuning {name} ===", flush=True)
-        process = ctx.Process(target=tune_model, args=(name, cfg.get(name, {}), settings, out_dir))
+        block = config.model_block(cfg, name)
+        process = ctx.Process(target=tune_model, args=(name, block, settings, out_dir))
         process.start()
         process.join()
         if process.exitcode != 0:

@@ -13,6 +13,14 @@ from flowtok import models
 SPLITS = ("val", "test")
 
 
+def model_block(cfg, name):
+    """Use the same training sample for grid search, Optuna and final training."""
+    block = dict(cfg.get(name, {}))
+    if cfg.get("train_size") is not None and name not in ("b0", "b1"):
+        block["train_size"] = cfg["train_size"]
+    return block
+
+
 def read_file(path):
     """Content of a .yaml/.yml or .json config file as a dict."""
     with open(path, encoding="utf-8") as f:
