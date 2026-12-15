@@ -1,0 +1,15 @@
+name: b3_hpo_smoke
+models: [b3]
+b3: {seed: 0}
+hpo:
+  model: b3
+  max_epochs: 3
+  seed: 0
+  sampler_seed: 0
+  prune_after_trials: 1
+  prune_after_epochs: 1
+  search_space:
+    lr: {type: float, low: 3.0e-4, high: 1.0e-2, log: true}
+    d: {type: categorical, choices: [4, 8, 16, 32]}
+    hidden: {type: categorical, choices: [128, 256, 512]}
+    weight_decay: {type: categorical, choices: [0.0, 1.0e-6, 1.0e-5, 1.0e-4]}

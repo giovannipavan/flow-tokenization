@@ -21,6 +21,7 @@ dependencies = [
     # Plots
     "matplotlib>=3.7",
     "pyyaml>=6.0.4",
+    "optuna>=5.1.0",
     "scipy>=1.17.1",
 ]
 
