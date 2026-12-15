@@ -48,6 +48,17 @@ def train_hash_threshold(train_size, meta):
     return threshold
 
 
+def check_current(name, meta):
+    """The encoded set `name` must have been written by the current preparation (it is listed
+    in meta.json): a file left by an older run of prepare can have different codes (#25)."""
+    if name not in meta.get("rows", {}):
+        hint = "Set ENCODE_TEST = True in prepare.py and run" if name == "test_enc" else "Run"
+        raise ValueError(
+            f"{name}.parquet was not written by the current preparation, so its codes may be "
+            f"out of date. {hint} `python -m flowtok.prepare` again."
+        )
+
+
 def load_encoded(name, meta=None, train_size=None):
     """Load one encoded set as a DataFrame with only the columns the models need.
 
@@ -57,6 +68,9 @@ def load_encoded(name, meta=None, train_size=None):
     sample of that size from train_full_enc (same flows as train_enc for its own size).
     """
     meta = meta or load_meta()
+    check_current(
+        "train_full_enc" if name == "train_enc" and train_size is not None else name, meta
+    )
     columns = ["row_id", meta["target"], *meta["num_features"], *meta["id_columns"]]
     if name == "train_enc" and train_size is not None:
         f = paths.ENC_DIR / "train_full_enc.parquet"
