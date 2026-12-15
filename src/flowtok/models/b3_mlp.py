@@ -28,6 +28,7 @@ scratch/baselineB3.ipynb): one hidden layer of 256 units, d = 8, shared server/c
 The seed changes the initial weights and the order of the batches.
 """
 
+import os
 import time
 from pathlib import Path
 
@@ -61,7 +62,11 @@ DEFAULTS = {
 
 def device():
     """GPU if available (results then differ slightly from CPU runs), otherwise CPU."""
-    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if os.environ.get("FLOWTOK_REQUIRE_CUDA") == "1":
+        raise RuntimeError("This job requires CUDA, but PyTorch cannot access a GPU.")
+    return torch.device("cpu")
 
 
 # =============================================================================
@@ -120,19 +125,24 @@ class MLP(nn.Module):
         self.unk_rule = unk_to_rare is not None
         flags = unk_to_rare if self.unk_rule else [False] * len(self.table_names)
         self.register_buffer("unk_to_rare", torch.tensor(flags, dtype=torch.bool), persistent=False)
+        # Pack the small tables in field order for one lookup. Repeated fields still
+        # use the same parameter, so autograd adds both gradients to the shared table.
+        offsets = torch.tensor([0, *n_codes]).cumsum(0)
+        self.register_buffer("offsets", offsets[:-1], persistent=False)
+        self.register_buffer("sizes", torch.tensor(n_codes), persistent=False)
+        self.register_buffer("zero", torch.zeros(1, d), persistent=False)
+        unknown = torch.where(self.unk_to_rare, self.offsets + RARE, offsets[-1])
+        self.register_buffer("unknown", unknown, persistent=False)
 
     def forward(self, x_cat, x_num):
         """x_cat: (B, 13) integer codes; x_num: (B, n_num) continuous inputs."""
-        parts = []
+        # Invalid field codes must fail instead of indexing the next field's table.
+        ids = torch.where((x_cat >= 0) & (x_cat < self.sizes), x_cat + self.offsets, -1)
         if self.unk_rule:
-            unk = x_cat == UNK
-            x_cat = x_cat.masked_fill(unk & self.unk_to_rare, RARE)
-            keep = (~(unk & ~self.unk_to_rare)).float()  # 0 where UNK must be a zero vector
-            for j, k in enumerate(self.table_names):
-                parts.append(self.emb[k](x_cat[:, j]) * keep[:, j : j + 1])
-        else:
-            parts = [self.emb[k](x_cat[:, j]) for j, k in enumerate(self.table_names)]
-        h = self.body(torch.cat(parts + [x_num], dim=1))
+            ids = torch.where(x_cat == UNK, self.unknown, ids)
+        weights = torch.cat([self.emb[k].weight for k in self.table_names] + [self.zero])
+        fields = nn.functional.embedding(ids, weights).flatten(1)
+        h = self.body(torch.cat((fields, x_num), dim=1))
         return self.out(h).squeeze(1)
 
 
@@ -149,17 +159,17 @@ def numeric_inputs(rtt, mu, sigma, s_lin):
 # =============================================================================
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def predict(model, X, x, block=500_000):
-    """Predictions in blocks (validation has 10 M rows); numpy in, numpy out."""
+    """Predict from arrays or resident tensors. Copy the small output to the CPU once."""
     model.eval()
     dev = next(model.parameters()).device
     out = []
     for i in range(0, len(X), block):
-        Xb = torch.from_numpy(X[i : i + block]).long().to(dev)
-        xb = torch.from_numpy(x[i : i + block]).to(dev)
-        out.append(model(Xb, xb).cpu())
-    return torch.cat(out).numpy()
+        Xb = torch.as_tensor(X[i : i + block], device=dev)
+        xb = torch.as_tensor(x[i : i + block], device=dev)
+        out.append(model(Xb, xb))
+    return torch.cat(out).cpu().numpy()
 
 
 def mae(pred, y):
@@ -217,14 +227,18 @@ def fit(
         unk_to_rare=rule,
     ).to(dev)
     opt = torch.optim.AdamW(
-        model.parameters(), lr=cfg["lr"], weight_decay=float(cfg["weight_decay"])
+        model.parameters(),
+        lr=cfg["lr"],
+        weight_decay=float(cfg["weight_decay"]),
+        fused=True if dev.type == "cuda" else None,
     )
     epochs = int(cfg["max_epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
-    Xt = torch.from_numpy(X).long().to(dev)  # the whole training set, once
-    xt = torch.from_numpy(x).to(dev)
-    yt = torch.from_numpy(y).to(dev)
+    # Keep the original int32 codes. Only the packed lookup indices need int64.
+    Xt = torch.as_tensor(X, device=dev).contiguous()
+    xt = torch.as_tensor(x, device=dev)
+    yt = torch.as_tensor(y, device=dev)
     n, batch = len(yt), int(cfg["batch"])
 
     if tune_data is not None:
@@ -232,7 +246,10 @@ def fit(
         lower_tu = rest[0] if rest else None  # -start_rtt of the tune flows if clipping
         # fixed sample of the training set for the train MAE (same flows at every epoch)
         check = np.random.default_rng(0).choice(n, size=min(n_check, n), replace=False)
-        X_ck, x_ck, y_ck = X[check], x[check], y[check]
+        check_idx = torch.as_tensor(check, device=dev)
+        X_ck, x_ck, y_ck = Xt[check_idx], xt[check_idx], y[check]
+        X_tu = torch.as_tensor(X_tu, device=dev).contiguous()
+        x_tu = torch.as_tensor(x_tu, device=dev)
     history = []
     best_mae, best_epoch, best_state = float("inf"), 0, None
 
@@ -240,27 +257,28 @@ def fit(
         t0 = time.time()
         lr_now = opt.param_groups[0]["lr"]
         model.train()
-        order = torch.randperm(n).to(dev)  # drawn on the CPU: same order on CPU and GPU
-        total = 0.0
+        order = torch.randperm(n, device=dev)
+        total = torch.zeros((), device=dev, dtype=torch.float64)
         for i in range(0, n, batch):
             idx = order[i : i + batch]
             loss = (model(Xt[idx], xt[idx]) - yt[idx]).abs().mean()
-            opt.zero_grad()
+            opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
-            total += loss.item() * len(idx)
+            total.add_(loss.detach(), alpha=len(idx))
         scheduler.step()
 
-        row = {"epoch": epoch, "lr": lr_now, "train_loss_running": total / n}
+        # Reading a CUDA scalar inside the batch loop synchronizes the CPU and GPU.
+        row = {"epoch": epoch, "lr": lr_now, "train_loss_running": total.item() / n}
         if tune_data is not None:
             row["train_mae"] = mae(predict(model, X_ck, x_ck), y_ck)
             row["tune_mae"] = clipped_mae(model, X_tu, x_tu, y_tu, lower_tu)
             if row["tune_mae"] < best_mae:
                 best_mae, best_epoch = row["tune_mae"], epoch
-                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
                 if checkpoint is not None:
-                    torch.save(best_state, checkpoint)
-        row["time_s"] = round(time.time() - t0, 1)
+                    torch.save({k: v.cpu() for k, v in best_state.items()}, checkpoint)
+        row["time_s"] = round(time.time() - t0, 4)
         history.append(row)
 
         if tune_data is not None or epoch % print_every == 0 or epoch == epochs:
@@ -270,7 +288,7 @@ def fit(
                 else ""
             )
             print(
-                f"    epoch {epoch:2d} | lr = {lr_now:.1e} | running loss = {total / n:.4f}"
+                f"    epoch {epoch:2d} | lr = {lr_now:.1e} | running loss = {row['train_loss_running']:.4f}"
                 f"{tune_txt} | {row['time_s']:.1f} s",
                 flush=True,
             )
