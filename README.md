@@ -176,8 +176,9 @@ b4:
   the flows of the first 90 % of the training split (`train_full_enc`). The flows are spread over
   the whole period (sampled by a hash of the flow), the samples are nested (1 M is part of 3 M,
   which is part of 10 M) and the `train_enc` size gives exactly `train_enc`. The tune set is always
-  the same 1 M flows. Used by B2, B3 and B4 (B0 and B1 always use the whole training split); the
-  hyperparameter search (`flowtok.tune`) still uses `train_enc` for now.
+  the same 1 M flows. This setting applies to B2, B3 and B4. B0 and B1 use all training flows
+  that ended by the start of validation, including when scoring on test.
+  The hyperparameter search (`flowtok.tune`) still uses `train_enc` for now.
 - one block per model with its hyperparameters (missing values take the defaults written
   at the top of each model file).
   Write small numbers with a decimal point (`1.0e-5`, not `1e-5`): without it YAML reads them as text.
