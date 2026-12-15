@@ -38,6 +38,7 @@ import torch.nn as nn
 
 from flowtok import data, evaluation
 from flowtok.models import b2_linear  # load, rtt_transform, apply_rtt (same log transform as B2)
+from flowtok.prepare import RARE, UNK
 
 DEFAULTS = {
     "d": 8,  # embedding dimension
@@ -52,6 +53,7 @@ DEFAULTS = {
     "patience": 10,  # stop after this many epochs without improvement of the tune MAE
     "batch": 4096,
     "clip": True,  # prediction >= -start_rtt
+    "unk": "rare_or_zero",  # unseen values: RARE row if the table saw RARE in training, else zero vector ("as_is": own untrained row)
     "seed": 0,
     "train_size": None,  # None: train_enc; integer or "all": nested sample (data.load_encoded)
 }
@@ -82,8 +84,19 @@ def table_names(meta, shared):
     return [column_vocab[c] for c in columns]
 
 
+def unk_to_rare(X, names):
+    """Per column: True if its embedding table saw RARE in training (UNK will use the RARE row),
+    False otherwise (UNK will use a zero vector). Shared tables count all their columns."""
+    seen = {}
+    for j, k in enumerate(names):
+        seen[k] = seen.get(k, False) or bool((X[:, j] == RARE).any())
+    return [seen[k] for k in names]
+
+
 class MLP(nn.Module):
-    def __init__(self, n_codes, d, hidden, initial_output, table_names, n_num, init="he"):
+    def __init__(
+        self, n_codes, d, hidden, initial_output, table_names, n_num, init="he", unk_to_rare=None
+    ):
         super().__init__()
         size = dict(zip(table_names, n_codes, strict=True))  # shared columns have the same size
         self.table_names = list(table_names)
@@ -103,10 +116,22 @@ class MLP(nn.Module):
         self.out = nn.Linear(width_in, 1)  # starts as B0: weights 0, bias = median
         nn.init.zeros_(self.out.weight)
         nn.init.constant_(self.out.bias, initial_output)
+        # unseen values (UNK): None -> own row (as before); else per column True -> RARE row, False -> zero
+        self.unk_rule = unk_to_rare is not None
+        flags = unk_to_rare if self.unk_rule else [False] * len(self.table_names)
+        self.register_buffer("unk_to_rare", torch.tensor(flags, dtype=torch.bool), persistent=False)
 
     def forward(self, x_cat, x_num):
         """x_cat: (B, 13) integer codes; x_num: (B, n_num) continuous inputs."""
-        parts = [self.emb[k](x_cat[:, j]) for j, k in enumerate(self.table_names)]
+        parts = []
+        if self.unk_rule:
+            unk = x_cat == UNK
+            x_cat = x_cat.masked_fill(unk & self.unk_to_rare, RARE)
+            keep = (~(unk & ~self.unk_to_rare)).float()  # 0 where UNK must be a zero vector
+            for j, k in enumerate(self.table_names):
+                parts.append(self.emb[k](x_cat[:, j]) * keep[:, j : j + 1])
+        else:
+            parts = [self.emb[k](x_cat[:, j]) for j, k in enumerate(self.table_names)]
         h = self.body(torch.cat(parts + [x_num], dim=1))
         return self.out(h).squeeze(1)
 
@@ -180,6 +205,7 @@ def fit(
     """
     dev = device()
     torch.manual_seed(int(cfg["seed"]))  # initial weights and batch order
+    rule = unk_to_rare(X, names) if cfg.get("unk") == "rare_or_zero" else None
     model = MLP(
         n_codes,
         int(cfg["d"]),
@@ -188,6 +214,7 @@ def fit(
         names,
         n_num=x.shape[1],
         init=cfg["init"],
+        unk_to_rare=rule,
     ).to(dev)
     opt = torch.optim.AdamW(
         model.parameters(), lr=cfg["lr"], weight_decay=float(cfg["weight_decay"])
@@ -333,6 +360,7 @@ def run(con, cfg, split, model_dir):
             "sigma": sigma,
             "s_lin": s_lin,
             "id_columns": meta["id_columns"],
+            "unk_to_rare": model.unk_to_rare.tolist() if model.unk_rule else None,
             "cfg": cfg,
             **checkpoint,
         },
