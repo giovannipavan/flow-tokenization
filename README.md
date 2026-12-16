@@ -5,7 +5,9 @@ hosted by CERN IT. We study how to turn network flow telemetry from the Worldwid
 Computing Grid (WLCG) into discrete tokens, and whether those tokens keep the information
 needed to predict how the round-trip time (RTT) of a flow changes over its lifetime.
 
-> Status: work in progress. The project runs until 17 December 2026.
+> Status: final version (17 December 2026). The final results are summarised in
+> [Final results](#final-results); the logs of the runs that produced them are
+> `slurm-5582950.out`, `tokens-5588745.out` and `test-set-5588922.out`.
 
 ## Idea
 
@@ -17,8 +19,9 @@ is always a complete result:
 
 1. **Baselines.** Supervised models on non-tokenized inputs, from a constant prediction
    to gradient boosting. They set the floor and a practical ceiling for the comparison.
-2. **Tokenization.** Represent each flow as a short sequence of discrete tokens
-   (feature-level, flow-level, optionally learned with vector quantization).
+2. **Tokenization.** Represent each flow with discrete tokens: one token per field
+   (with the initial RTT binned), one token per frequent combination of fields with
+   back-off, or one token per flow learned by a vector-quantized autoencoder (VQ-VAE).
 3. **Comparison.** Same task, same split, same metrics as the baselines.
 
 ## Data
@@ -159,9 +162,11 @@ b3:
 b4:
   max_trees: 5000
   early_stopping: 100
-  learning_rate: 0.1
-  num_leaves: 63
-  min_data_in_leaf: 50
+  learning_rate: 0.0605
+  num_leaves: 173
+  min_data_in_leaf: 62
+  feature_fraction: 0.878
+  lambda_l2: 0.0209
   min_data_per_group: 50
   cat_smooth: 10
   max_cat_threshold: 32
@@ -307,6 +312,8 @@ the same flows.
 | `b2` | linear model: intercept + `log(start_rtt)` + one coefficient per category value | `data/encoded` | measure additive effects, without interactions |
 | `b3` | MLP: embeddings of the codes + `log(start_rtt)` and `start_rtt` -> one hidden layer of 256 units | `data/encoded` | reference for the token-based models |
 | `b4` | LightGBM with categorical inputs | `data/encoded` | strong tabular reference; feature importance |
+| `b5` | transformer: one token per field + one for `start_rtt` + a summary token, 2 layers, 4 heads, d = 64 | `data/encoded` | test a more expressive model on the same inputs |
+| `vq` | VQ-VAE: each flow becomes one of 4,096 learned tokens; prediction = training median of `delta_rtt` for that token | `data/encoded` | measure what a single learned token per flow keeps |
 
 `b1` has six variants: `identifier` is `site` or `L2` (L2 = IPv4 /24 or IPv6 /48 prefix),
 `orientation` is `server_client`, `src_dst` or `unordered`. The default is the best one on
@@ -356,21 +363,48 @@ every model: the full RMSE is dominated by about 0.1 % of extreme flows), and th
 99th percentiles of the absolute error. They are reported overall and for the subgroups
 FNAL, missing site, ambiguous orientation and flows longer than one minute.
 
-## Results so far (validation split, 10.07 M flows)
+## Final results
 
-| Model | MAE | RMSE | Robust RMSE | P90 \|err\| | P99 \|err\| |
-|---|---|---|---|---|---|
-| B0 global median | 3.298 | 47.29 | 5.812 | 4.510 | 23.55 |
-| B1 median per (server, client) L2 prefix pair | 2.209 | 47.23 | 5.377 | 4.861 | 23.07 |
-| B2 linear | 1.979 | 47.22 | 5.271 | 4.606 | 23.05 |
-| B3 MLP | 1.863 | 47.15 | 4.904 | 4.597 | 22.65 |
-| B4 LightGBM | 1.873 | 47.08 | 4.895 | 4.589 | 23.04 |
+Runs on the MeluXina supercomputer (4 NVIDIA A100 GPUs), seeds 0-3, mean ± sample standard
+deviation. Training on `train_enc`/`train_full_enc` only, best epoch or tree count on `tune_enc`,
+no refit. MAE in the original RTT units (most likely ms).
 
-B2, B3 and B4: mean over seeds 0, 1, 2, trained on `train_enc` with early stopping on `tune_enc`
-(no refit on train + tune). Seed spread of the MAE: B2 < 0.001, B3 0.031, B4 0.007.
-Results over 10 seeds for all models will follow.
-B4 uses the parameters found by Optuna (`configs/b4_hpo.yaml`, 50 trials, best trial in
-`results/tuning/b4_hpo/optuna_trials.csv`); B3 is not tuned yet.
+**Validation (10,069,254 flows), by training size** (`slurm-5582950.out`):
+
+| Model | 1M | 3M | 10M | 42M (all) |
+|---|---|---|---|---|
+| B0 global median | 3.2978 | | | |
+| B1 median per (server, client) L2 pair | 2.2092 | | | |
+| B2 linear | 1.9862 ± 0.0002 | 1.9797 ± 0.0002 | 1.9798 ± 0.0006 | 1.9783 ± 0.0003 |
+| B3 MLP | 1.8739 ± 0.0169 | 1.8385 ± 0.0087 | **1.8228 ± 0.0120** | 1.8264 ± 0.0013 |
+| B4 LightGBM | 1.9272 ± 0.0287 | 1.8790 ± 0.0217 | 1.8754 ± 0.0053 | 1.8580 ± 0.0182 |
+
+B0 and B1 are deterministic and use all training labels known when validation starts.
+
+**Models trained on the same 3M flows, validation and test** (`tokens-5588745.out`,
+`test-set-5588922.out`; test scored once with the frozen models, 10,086,352 flows):
+
+| Model | Validation MAE | Test MAE | Validation RMSE | Test RMSE |
+|---|---|---|---|---|
+| B3 MLP | 1.8385 ± 0.0087 | **3.8942 ± 0.0189** | 47.149 ± 0.014 | 228.665 ± 0.004 |
+| B4 LightGBM | 1.8790 ± 0.0217 | 3.9615 ± 0.0291 | 47.078 ± 0.027 | 228.639 ± 0.011 |
+| B5 transformer | 1.8463 ± 0.0155 | 3.9243 ± 0.0233 | 46.964 ± 0.027 | 228.611 ± 0.013 |
+| VQ-VAE, one token per flow | **1.8263 ± 0.0090** | 3.9207 ± 0.0171 | 46.927 ± 0.011 | 228.616 ± 0.007 |
+| No change (predict 0) | 4.0517 | 6.4410 | 47.399 | 228.578 |
+
+A single learned token per flow stays within 1 % of the MAE of the MLP on both validation and
+test. The test period contains a burst of very large RTT changes (mostly one route on the morning
+of 14 October), which doubles the MAE of every model and dominates the RMSE.
+
+The exploration of the tokenizers (binning of `start_rtt`, back-off, VQ codebook size, generic vs
+task-specific tokens) was done in notebooks on the tuning split; see `scratch/README.md`.
+
+**Running B5 and VQ.**
+
+```bash
+uv run python -m flowtok.run_baselines configs/b5.yaml --seed 0   # B5 on train_enc (3M flows)
+uv run python -m flowtok.run_baselines configs/vq.yaml --seed 0   # VQ and B3 in the same run
+```
 
 ## Repository layout
 
@@ -388,13 +422,14 @@ B4 uses the parameters found by Optuna (`configs/b4_hpo.yaml`, 50 trials, best t
 ├── src/flowtok/             # data preparation, models, evaluation
 ├── tests/                   # pytest
 ├── results/                 # official outputs (see above)
-├── scratch/                 # working notebooks, not maintained, not part of the deliverable
+├── scratch/                 # exploratory notebooks, not part of the pipeline (see scratch/README.md)
 └── data/                    # not committed
 ```
 
 ## Team
 
-Giovanni, Mario and Matteo (EPFL Master's students), with Carmen Misa (CERN IT) as host.
+Giovanni Pavan, Mario Grieco and Matteo Barbone (EPFL), hosted by CERN IT with Maria Del Carmen
+Misa Moreira as supervisor.
 
 ## License
 
