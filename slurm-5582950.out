@@ -1,0 +1,68 @@
+Data root: /mnt/tier2/users/u104197/flow-tokenization
+Flowtok train on mel2113 at Tue Dec 15 13:17:33 CET 2026. Results in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-train-5582950
+Resolved 163 packages in 441ms
+Checked 54 packages in 1.00s
+references ['b0', 'b1'] training sample default seeds deterministic
+cpu_01M ['b2', 'b4'] training sample 1000000 seeds [0, 1, 2, 3]
+gpu_01M ['b3'] training sample 1000000 seeds [0, 1, 2, 3]
+cpu_03M ['b2', 'b4'] training sample 3000000 seeds [0, 1, 2, 3]
+gpu_03M ['b3'] training sample 3000000 seeds [0, 1, 2, 3]
+cpu_10M ['b2', 'b4'] training sample 10000000 seeds [0, 1, 2, 3]
+gpu_10M ['b3'] training sample 10000000 seeds [0, 1, 2, 3]
+cpu_all ['b2', 'b4'] training sample all seeds [0, 1, 2, 3]
+gpu_all ['b3'] training sample all seeds [0, 1, 2, 3]
+Rank 3: NVIDIA A100-SXM4-40GB, UUID 4b6d68b5-5cc1-0263-8faa-f480e9a9a970, CUDA_VISIBLE_DEVICES=3     , PyTorch 2.15.0+cu132
+Rank 2: NVIDIA A100-SXM4-40GB, UUID 93313214-013b-44be-a5bd-707a40c12400, CUDA_VISIBLE_DEVICES=2, PyTorch 2.15.0+cu132
+Rank 0: NVIDIA A100-SXM4-40GB, UUID 2ed6f89c-2022-1276-eee7-ef86a15fab28, CUDA_VISIBLE_DEVICES=0, PyTorch 2.15.0+cu132
+Rank 1: NVIDIA A100-SXM4-40GB, UUID d513133b-c637-279b-6af1-74f5e9e48eba, CUDA_VISIBLE_DEVICES=1, PyTorch 2.15.0+cu132
+Seed 0 starting gpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 2 starting cpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 2 starting gpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 1 starting gpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 3 starting gpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 3 starting cpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 1 starting cpu_01M.yaml at Tue Dec 15 13:19:07 CET 2026
+Seed 0 starting cpu_01M.yaml at Tue Dec 15 13:20:18 CET 2026
+Seed 2 starting gpu_03M.yaml at Tue Dec 15 13:21:34 CET 2026
+Seed 3 starting gpu_03M.yaml at Tue Dec 15 13:21:34 CET 2026
+Seed 1 starting gpu_03M.yaml at Tue Dec 15 13:21:34 CET 2026
+Seed 0 starting gpu_03M.yaml at Tue Dec 15 13:21:34 CET 2026
+Seed 2 starting cpu_03M.yaml at Tue Dec 15 13:22:44 CET 2026
+Seed 2 starting gpu_10M.yaml at Tue Dec 15 13:24:14 CET 2026
+Seed 3 starting gpu_10M.yaml at Tue Dec 15 13:24:14 CET 2026
+Seed 0 starting gpu_10M.yaml at Tue Dec 15 13:24:14 CET 2026
+Seed 0 starting cpu_03M.yaml at Tue Dec 15 13:24:17 CET 2026
+Seed 3 starting cpu_03M.yaml at Tue Dec 15 13:24:23 CET 2026
+Seed 1 starting gpu_10M.yaml at Tue Dec 15 13:25:30 CET 2026
+Seed 1 starting cpu_03M.yaml at Tue Dec 15 13:25:30 CET 2026
+Seed 0 starting gpu_all.yaml at Tue Dec 15 13:26:56 CET 2026
+Seed 2 starting cpu_10M.yaml at Tue Dec 15 13:27:45 CET 2026
+Seed 3 starting gpu_all.yaml at Tue Dec 15 13:27:58 CET 2026
+Seed 2 starting gpu_all.yaml at Tue Dec 15 13:28:03 CET 2026
+Seed 3 starting cpu_10M.yaml at Tue Dec 15 13:29:02 CET 2026
+Seed 0 starting cpu_10M.yaml at Tue Dec 15 13:29:44 CET 2026
+Seed 1 starting gpu_all.yaml at Tue Dec 15 13:31:06 CET 2026
+Seed 1 starting cpu_10M.yaml at Tue Dec 15 13:31:34 CET 2026
+Seed 2 starting cpu_all.yaml at Tue Dec 15 13:35:04 CET 2026
+Seed 0 starting cpu_all.yaml at Tue Dec 15 13:38:09 CET 2026
+Seed 3 starting cpu_all.yaml at Tue Dec 15 13:38:51 CET 2026
+Seed 1 starting cpu_all.yaml at Tue Dec 15 13:40:20 CET 2026
+
+Validation results (mean ± sample standard deviation across seeds)
+   sample model  train_flows  runs             MAE             RMSE
+reference    b0     46678631     1          3.2978          47.2890
+reference    b1     46678631     1          2.2092          47.2334
+       1M    b2      1000177     4 1.9862 ± 0.0002 47.2231 ± 0.0000
+       1M    b3      1000177     4 1.8739 ± 0.0169 47.1724 ± 0.0159
+       1M    b4      1000177     4 1.9272 ± 0.0287 47.1407 ± 0.0217
+       3M    b2      3000597     4 1.9797 ± 0.0002 47.2233 ± 0.0001
+       3M    b3      3000597     4 1.8385 ± 0.0087 47.1490 ± 0.0142
+       3M    b4      3000597     4 1.8790 ± 0.0217 47.0775 ± 0.0274
+      10M    b2     10001870     4 1.9798 ± 0.0006 47.2234 ± 0.0001
+      10M    b3     10001870     4 1.8228 ± 0.0120 46.9837 ± 0.1040
+      10M    b4     10001870     4 1.8754 ± 0.0053 47.0742 ± 0.0167
+      all    b2     41977358     4 1.9783 ± 0.0003 47.2235 ± 0.0000
+      all    b3     41977358     4 1.8264 ± 0.0013 46.9669 ± 0.0564
+      all    b4     41977358     4 1.8580 ± 0.0182 47.0452 ± 0.0108
+B0 and B1 are deterministic and use all training labels known at validation start.
+Finished at Tue Dec 15 14:09:47 CET 2026. Report in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-train-5582950/report.csv
