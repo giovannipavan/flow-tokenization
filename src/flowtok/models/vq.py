@@ -34,7 +34,7 @@ DEFAULTS = {
     "lr": 1e-3,  # initial learning rate of Adam, decayed with a cosine schedule
     "batch": 1024,
     "max_epochs": 10,  # maximum number of epochs and length of the cosine schedule
-    "patience": 10,  # stop after this many epochs without improvement of the tune MAE
+    "patience": 5,  # stop after this many epochs without improvement of the tune MAE
     "beta": 0.25,  # weight of the commitment loss
     "w_ce": 1.0,  # weight of the reconstruction of the fields
     "w_rtt": 1.0,  # weight of the reconstruction of start_rtt

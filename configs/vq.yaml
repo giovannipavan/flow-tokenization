@@ -17,6 +17,6 @@ vq:
   lr: 1.0e-3
   batch: 1024
   max_epochs: 10    # frozen on tune_enc in the exploration notebook (cosine over 10 epochs)
-  patience: 10
+  patience: 5
   dead_frac: 0.04
   reset_every: 200
