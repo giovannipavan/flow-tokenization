@@ -1,0 +1,21 @@
+Flowtok tokens train on mel2095 at Wed Dec 16 14:17:10 CET 2026. Results in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745
+Data root: /mnt/tier2/users/u104197/flow-tokenization
+Resolved 163 packages in 658ms
+Checked 54 packages in 818ms
+{'name': 'tokens', 'split': 'val', 'models': ['b5', 'vq'], 'seeds': [0, 1, 2, 3], 'train_size': 3000000, 'b5': {'max_epochs': 50, 'patience': 10}, 'vq': {'n_codes': 4096, 'code_dim': 8, 'd': 8, 'hidden': 128, 'w_target': 1.0, 'lr': 0.001, 'batch': 1024, 'max_epochs': 10, 'patience': 5, 'dead_frac': 0.04, 'reset_every': 200}}
+Rank 0: NVIDIA A100-SXM4-40GB, UUID e5aa97d2-8522-14d9-e183-2a1f80ea2a12, CUDA_VISIBLE_DEVICES=0, PyTorch 2.15.0+cu132
+Rank 2: NVIDIA A100-SXM4-40GB, UUID 743e21bf-608c-3071-90a4-df76ac1688b8, CUDA_VISIBLE_DEVICES=2, PyTorch 2.15.0+cu132
+Rank 3: NVIDIA A100-SXM4-40GB, UUID 878a4437-9540-2160-223e-371b1e901907, CUDA_VISIBLE_DEVICES=3     , PyTorch 2.15.0+cu132
+Rank 1: NVIDIA A100-SXM4-40GB, UUID 7be592c5-5acf-4a03-a3a9-120cc1e44732, CUDA_VISIBLE_DEVICES=1, PyTorch 2.15.0+cu132
+Seed 1 starting B5 and VQ at Wed Dec 16 14:19:46 CET 2026. Log in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745/seed_1.log
+Seed 0 starting B5 and VQ at Wed Dec 16 14:19:46 CET 2026. Log in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745/seed_0.log
+Seed 2 starting B5 and VQ at Wed Dec 16 14:19:46 CET 2026. Log in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745/seed_2.log
+Seed 3 starting B5 and VQ at Wed Dec 16 14:19:46 CET 2026. Log in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745/seed_3.log
+
+val results across seeds 0–3 (sample standard deviation)
+split sample model  train_flows  tune_flows  val_flows  runs    mae  mae_sd    rmse  rmse_sd
+  val     3M    b3      3000597     1000317   10069254     4 1.8385  0.0087 47.1490   0.0142
+  val     3M    b4      3000597     1000317   10069254     4 1.8790  0.0217 47.0775   0.0274
+  val     3M    b5      3000597     1000317   10069254     4 1.8463  0.0155 46.9641   0.0267
+  val     3M    vq      3000597     1000317   10069254     4 1.8263  0.0090 46.9266   0.0109
+Finished at Wed Dec 16 14:43:16 CET 2026. Report in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745/report.csv
