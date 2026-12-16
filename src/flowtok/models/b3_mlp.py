@@ -160,8 +160,11 @@ def numeric_inputs(rtt, mu, sigma, s_lin):
 
 
 @torch.inference_mode()
-def predict(model, X, x, block=500_000):
-    """Predict from arrays or resident tensors. Copy the small output to the CPU once."""
+def predict(model, X, x, block=None):
+    """Predict from arrays or resident tensors. Copy the small output to the CPU once.
+
+    The block size can be set by the model (predict_block): smaller for the transformer."""
+    block = block or getattr(model, "predict_block", 500_000)
     model.eval()
     dev = next(model.parameters()).device
     out = []
@@ -199,6 +202,7 @@ def fit(
     on_epoch=None,
     n_check=500_000,
     print_every=5,
+    build_model=None,
 ):
     """Train the MLP (AdamW, L1 loss, cosine schedule over cfg["max_epochs"] epochs.
 
@@ -216,16 +220,20 @@ def fit(
     dev = device()
     torch.manual_seed(int(cfg["seed"]))  # initial weights and batch order
     rule = unk_to_rare(X, names) if cfg.get("unk") == "rare_or_zero" else None
-    model = MLP(
-        n_codes,
-        int(cfg["d"]),
-        list(cfg["hidden"]),
-        initial_output,
-        names,
-        n_num=x.shape[1],
-        init=cfg["init"],
-        unk_to_rare=rule,
-    ).to(dev)
+    if build_model is None:
+        model = MLP(
+            n_codes,
+            int(cfg["d"]),
+            list(cfg["hidden"]),
+            initial_output,
+            names,
+            n_num=x.shape[1],
+            init=cfg["init"],
+            unk_to_rare=rule,
+        )
+    else:  # another architecture with the same inputs and training (e.g. B5)
+        model = build_model(n_codes, names, x.shape[1], initial_output, rule, cfg)
+    model = model.to(dev)
     opt = torch.optim.AdamW(
         model.parameters(),
         lr=cfg["lr"],
@@ -309,9 +317,11 @@ def fit(
 # =============================================================================
 
 
-def run(con, cfg, split, model_dir):
-    """Final model: trained on train_enc with early stopping on tune_enc, best checkpoint kept."""
-    cfg = {**DEFAULTS, **cfg}
+def run(con, cfg, split, model_dir, build_model=None, tag="b3", label="B3 MLP (L1)", defaults=None):
+    """Final model: trained on train_enc with early stopping on tune_enc, best checkpoint kept.
+
+    build_model, tag, label and defaults let another architecture (B5) reuse this protocol."""
+    cfg = {**(defaults or DEFAULTS), **cfg}
     meta = data.load_meta()
     n_codes = data.n_codes_per_column(meta)
     names = table_names(meta, cfg["shared_tables"])
@@ -347,6 +357,7 @@ def run(con, cfg, split, model_dir):
         initial,
         tune_data=(X_tu, x_tu, y_tu, -rtt_tu if cfg["clip"] else None),
         patience=int(cfg["patience"]),
+        build_model=build_model,
     )
     train_time = time.time() - t0
     best = min(history, key=lambda r: r["tune_mae"])
@@ -362,7 +373,7 @@ def run(con, cfg, split, model_dir):
     n_clipped = int((pred < -rtt_ev).sum())
     if cfg["clip"]:
         pred = np.maximum(pred, -rtt_ev)  # end_rtt >= 0
-    table = evaluation.register_numpy_predictions(con, split, row_ev, pred, "pred_b3")
+    table = evaluation.register_numpy_predictions(con, split, row_ev, pred, f"pred_{tag}")
 
     checkpoint = {
         "best_epoch": best["epoch"],
@@ -384,11 +395,11 @@ def run(con, cfg, split, model_dir):
             "cfg": cfg,
             **checkpoint,
         },
-        model_dir / "b3.pt",
+        model_dir / f"{tag}.pt",
     )
 
     info = {
-        "model": "B3 MLP (L1)",
+        "model": label,
         "n_params": int(sum(p.numel() for p in model.parameters())),
         "train_time_s": round(train_time, 1),
         "n_train_flows": int(len(y_tr)),
