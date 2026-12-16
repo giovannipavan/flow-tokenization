@@ -369,6 +369,13 @@ Runs on the MeluXina supercomputer (4 NVIDIA A100 GPUs), seeds 0-3, mean ± samp
 deviation. Training on `train_enc`/`train_full_enc` only, best epoch or tree count on `tune_enc`,
 no refit. MAE in the original RTT units (most likely ms).
 
+The final runs were made by our supervisor on MeluXina; their per-seed metric files and trained
+models stay on the cluster, and the `.out` logs in the repository root are the record of these
+runs. The folders in `results/metrics/` (`default`, `b3`, `vq_vs_b3`, `quick`) hold earlier
+local runs with three seeds on the same data preparation, kept for the training histories and
+subgroup metrics. Trained models are not committed (their vocabularies come from the
+non-public data); every model is retrained by the commands above.
+
 **Validation (10,069,254 flows), by training size** (`slurm-5582950.out`):
 
 | Model | 1M | 3M | 10M | 42M (all) |
