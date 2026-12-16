@@ -1,0 +1,34 @@
+Flowtok tokens test on mel2199 at Wed Dec 16 14:50:51 CET 2026. Results in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-test-5588922
+Data root: /mnt/tier2/users/u104197/flow-tokenization
+Resolved 163 packages in 495ms
+Checked 54 packages in 735ms
+Scoring frozen models from /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-train-5582950 and /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-train-5588745
+Test flows: 10,086,352
+Rank 0: NVIDIA A100-SXM4-40GB, UUID cb2a22b5-3fe0-e4a5-323b-567a2e9bc7a2, CUDA_VISIBLE_DEVICES=0, PyTorch 2.15.0+cu132
+Rank 3: NVIDIA A100-SXM4-40GB, UUID 4b4622f4-eba0-4053-0085-2b1549ab5d52, CUDA_VISIBLE_DEVICES=3     , PyTorch 2.15.0+cu132
+Rank 2: NVIDIA A100-SXM4-40GB, UUID acc28062-cdc3-5082-2ebb-0a3e5fd85036, CUDA_VISIBLE_DEVICES=2, PyTorch 2.15.0+cu132
+Rank 1: NVIDIA A100-SXM4-40GB, UUID e095efd4-e303-1f4d-6014-051ea057a597, CUDA_VISIBLE_DEVICES=1, PyTorch 2.15.0+cu132
+Seed 0 loading saved b3 at Wed Dec 16 14:54:04 CET 2026
+Seed 3 loading saved b3 at Wed Dec 16 14:54:04 CET 2026
+Seed 1 loading saved b3 at Wed Dec 16 14:54:04 CET 2026
+Seed 2 loading saved b3 at Wed Dec 16 14:54:04 CET 2026
+Seed 3 loading saved b4 at Wed Dec 16 14:56:12 CET 2026
+Seed 1 loading saved b4 at Wed Dec 16 14:56:12 CET 2026
+Seed 2 loading saved b4 at Wed Dec 16 14:56:12 CET 2026
+Seed 0 loading saved b4 at Wed Dec 16 14:56:12 CET 2026
+Seed 2 loading saved b5 at Wed Dec 16 14:57:36 CET 2026
+Seed 3 loading saved b5 at Wed Dec 16 14:57:36 CET 2026
+Seed 0 loading saved b5 at Wed Dec 16 14:57:51 CET 2026
+Seed 1 loading saved b5 at Wed Dec 16 14:58:09 CET 2026
+Seed 2 loading saved vq at Wed Dec 16 14:59:56 CET 2026
+Seed 1 loading saved vq at Wed Dec 16 14:59:56 CET 2026
+Seed 0 loading saved vq at Wed Dec 16 14:59:56 CET 2026
+Seed 3 loading saved vq at Wed Dec 16 14:59:56 CET 2026
+
+test results across seeds 0–3 (sample standard deviation)
+split sample model  train_flows  tune_flows  test_flows  runs    mae  mae_sd     rmse  rmse_sd
+ test     3M    b3      3000597     1000317    10086352     4 3.8942  0.0189 228.6648   0.0040
+ test     3M    b4      3000597     1000317    10086352     4 3.9615  0.0291 228.6393   0.0109
+ test     3M    b5      3000597     1000317    10086352     4 3.9243  0.0233 228.6107   0.0130
+ test     3M    vq      3000597     1000317    10086352     4 3.9207  0.0171 228.6163   0.0072
+Finished at Wed Dec 16 15:02:20 CET 2026. Report in /mnt/tier2/project/p201403/flow-tokenization-u104197/meluxina-tokens-test-5588922/report.csv
