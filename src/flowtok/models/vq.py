@@ -105,6 +105,9 @@ class VectorQuantizer(nn.Module):
         return len(dead)
 
     def forward(self, z):
+        """Quantize z to the nearest codebook vector; returns the straight-through output, the codes
+        and the commitment loss.
+        """
         if self.training and not bool(self.initialized):
             self.init_from_data(z.detach())
         codes = self.nearest(z.detach())
@@ -164,10 +167,14 @@ class FlowVQ(nn.Module):
         return parts
 
     def encode(self, x_cat, x_num):
+        """Encoder: field embeddings and numeric inputs -> continuous vector z."""
         parts = self.column_embeddings(x_cat) + [x_num]
         return self.encoder(torch.cat(parts, dim=1))
 
     def forward(self, x_cat, x_num):
+        """Encode, quantize and decode a batch; returns the codes, the commitment loss and the
+        reconstruction outputs.
+        """
         z = self.encode(x_cat, x_num)
         z_q, codes, commit = self.quantizer(z)
         h = self.decoder(z_q)
@@ -482,6 +489,9 @@ def hpo_objective(cfg, settings):
     seed = int(settings.get("seed", cfg["seed"]))
 
     def objective(params, report=None):
+        """Train the VQ-VAE with the proposed hyperparameters (n_codes is fixed); returns (best tune
+        MAE, per-epoch history).
+        """
         params = dict(params)
         if "n_codes" in params:
             raise ValueError("n_codes is the axis of the comparison: it must not be tuned")

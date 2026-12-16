@@ -27,6 +27,9 @@ def tune_model(name, model_cfg, settings, out_dir):
 
 
 def main():
+    """Command line: grid search of the `tuning` block on tune_enc, one process per model; writes
+    results/tuning/<name>/.
+    """
     parser = argparse.ArgumentParser(description="Hyperparameter search on the tune set.")
     parser.add_argument("config", help="path of the YAML config with a `tuning` block")
     cfg = config.load(parser.parse_args().config)

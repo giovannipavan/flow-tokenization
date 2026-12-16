@@ -56,6 +56,9 @@ def check_study_size(study, n_train):
 
 
 def main():
+    """Command line: run Optuna trials for the model of the `hpo` block, storing the study under
+    results/tuning/<name>/.
+    """
     parser = argparse.ArgumentParser(description="Hyperparameter search with Optuna on tune_enc.")
     parser.add_argument("config", help="path of the YAML config with an `hpo` block")
     parser.add_argument("--n-trials", type=int, default=10, help="trials run by this process")
@@ -105,11 +108,13 @@ def main():
     print(f"  training flows: {n_train:,} (train_size: {block.get('train_size') or 'train_enc'})")
 
     def run_trial(trial):
+        """Train one configuration proposed by Optuna and return its best tune MAE."""
         trial.set_user_attr("n_train_flows", n_train)
         params = suggest(trial, hpo["search_space"])
         print(f"\n=== trial {trial.number}: {params} ===", flush=True)
 
         def report(epoch, row):  # called by fit after every epoch
+            """Report the tune MAE of one epoch to Optuna and stop the trial if it is pruned."""
             trial.report(row["tune_mae"], step=epoch)
             if trial.should_prune():
                 raise optuna.TrialPruned()

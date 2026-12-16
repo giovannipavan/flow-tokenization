@@ -14,11 +14,15 @@ DEFAULTS = {}
 
 
 def train_median(con):
+    """Median delta_rtt of the training flows whose label is known when validation starts."""
     condition = prepare.training_labels_at_validation(con)
     return float(con.execute(f"SELECT MEDIAN(delta_rtt) FROM fp WHERE {condition}").fetchone()[0])
 
 
 def run(con, cfg, split, model_dir):
+    """B0: predict the training median for every flow of `split`; returns the prediction table and run
+    info.
+    """
     t0 = time.time()
     median = train_median(con)
     train_time = time.time() - t0

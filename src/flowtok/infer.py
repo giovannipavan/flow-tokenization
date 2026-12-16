@@ -111,6 +111,9 @@ def predict_flows(model, ckpt, df):
 
 
 def main():
+    """Command line: encode new prepared flows with the value map of a saved B3 model and evaluate (or
+    save) its predictions.
+    """
     parser = argparse.ArgumentParser(description="Evaluate a saved B3 model on new flows.")
     parser.add_argument("--model", type=Path, required=True, help="b3.pt of a training run")
     parser.add_argument("--prepared", type=Path, required=True, help="new flows_prepared.parquet")

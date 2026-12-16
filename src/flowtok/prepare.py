@@ -300,6 +300,9 @@ def quality_checks(con, vocab, set_names):
 
 
 def main():
+    """Command line: build the vocabularies on training flows before the tune cutoff and write the
+    encoded sets to data/encoded/.
+    """
     t_start = time.time()
     print(f"Project: {paths.PROJECT_ROOT}")
     if not PREPARED.exists():

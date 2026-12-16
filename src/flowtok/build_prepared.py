@@ -349,6 +349,9 @@ def sanity_checks(con, output):
 
 
 def main():
+    """Command line: clean the raw flows, assign the splits, fit the service ports on train and write
+    flows_prepared.parquet.
+    """
     args = parse_args()
     t_start = time.time()
     print(f"Input:  {args.input}\nSplits: {args.splits}\nOutput: {args.output}")

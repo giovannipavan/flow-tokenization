@@ -513,6 +513,7 @@ def hpo_objective(cfg, settings):
     seed = int(settings.get("seed", cfg["seed"]))
 
     def objective(params, report=None):
+        """Train B3 with the proposed hyperparameters; returns (best tune MAE, per-epoch history)."""
         params = dict(params)
         if isinstance(params.get("hidden"), int):  # Optuna proposes a width; the model wants a list
             params["hidden"] = [params["hidden"]]

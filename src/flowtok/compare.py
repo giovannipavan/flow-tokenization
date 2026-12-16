@@ -91,6 +91,9 @@ def paired(results, a, b):
 
 
 def main():
+    """Command line: paired comparison of the models of one run over the seeds they share; writes
+    comparison.csv.
+    """
     parser = argparse.ArgumentParser(description="Paired comparison of models over seeds.")
     parser.add_argument("--run", required=True, help="run name, e.g. default")
     parser.add_argument("--split", default="val", help="val (default) or test")

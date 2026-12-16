@@ -55,6 +55,7 @@ def features(meta):
 
 
 def dataset(df, meta, reference=None):
+    """LightGBM dataset of an encoded set, with the categorical columns declared as such."""
     cat, feat = features(meta)
     return lgb.Dataset(
         df[feat],
@@ -232,9 +233,13 @@ def hpo_objective(cfg, settings):
     seed = int(settings.get("seed", cfg["seed"]))
 
     def objective(params, report=None):
+        """Train B4 with the proposed hyperparameters and early stopping on tune; returns (best tune
+        MAE, per-tree history).
+        """
         history = []
 
         def log_tree(env):  # called by LightGBM after every tree
+            """LightGBM callback: record the tune MAE after every tree and report it to Optuna."""
             tree = env.iteration + 1
             tune_mae = env.evaluation_result_list[0][2]  # ("tune", "l1", value, higher_better)
             history.append({"epoch": tree, "tune_mae": tune_mae})

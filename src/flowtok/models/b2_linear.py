@@ -45,6 +45,7 @@ class Linear(nn.Module):
         self.b = nn.Parameter(torch.tensor([float(initial_intercept)]))
 
     def forward(self, x_cat, x_rtt):
+        """Intercept + slope on the standardized log(start_rtt) + one coefficient per category value."""
         out = self.b + self.w * x_rtt
         for j, e in enumerate(self.emb):
             out = out + e(x_cat[:, j]).squeeze(1)
@@ -66,10 +67,12 @@ def rtt_transform(rtt_train):
 
 
 def apply_rtt(rtt, mu, sigma):
+    """Standardized log(start_rtt) with the training mean `mu` and std `sigma`."""
     return ((np.log(rtt) - mu) / sigma).astype(np.float32)
 
 
 def load(name, meta, train_size=None):
+    """Load an encoded set as (row ids, category codes, start_rtt, target) arrays."""
     df = data.load_encoded(name, meta, train_size)
     X, rtt, y = data.to_arrays(df, meta)
     return df["row_id"].to_numpy(), X, rtt, y

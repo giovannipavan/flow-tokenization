@@ -28,6 +28,7 @@ REQUIRED_COLUMNS = {"epoch", "lr", "train_mae", "tune_mae"}
 
 
 def style(ax):
+    """Apply the common style of the figures to an axis (no top/right spines, light horizontal grid)."""
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     for side in ("left", "bottom"):
@@ -86,6 +87,9 @@ def plot_training_curves(csv_paths, out, ylim=None):
 
 
 def main():
+    """Command line: plot the train and tune MAE per epoch of B3 runs, marking the best and the
+    stopping epoch.
+    """
     parser = argparse.ArgumentParser(
         description="Plot the B3 training curves written by flowtok.tune."
     )

@@ -75,6 +75,7 @@ def rebuild(metrics_dir=None, out=None):
 
 
 def main():
+    """Command line: rebuild results/summary.csv from the metric files and print it."""
     table = rebuild()
     print(table.to_string(index=False))
     print(f"\n{len(table)} rows in {paths.SUMMARY_FILE}")

@@ -1,6 +1,7 @@
 # Network Flow Tokenization: Project Summary (Group 1)
 
-*Status: 12 November 2026*
+*Early summary (12 November 2026), written before the experiments. The plan and the open
+questions below are kept as a record; the final results are in the README and in the report.*
 
 ## 1. Objective
 

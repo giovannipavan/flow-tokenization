@@ -32,6 +32,9 @@ def read_file(path):
 
 
 def load(path):
+    """Read a YAML config, fill in the defaults (name, split, models, seeds) and check split and model
+    names.
+    """
     path = Path(path)
     if not path.exists():
         raise SystemExit(f"Config not found: {path}")

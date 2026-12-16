@@ -36,6 +36,9 @@ def keys(orientation, x, p=""):
 
 
 def run(con, cfg, split, model_dir):
+    """B1: median per endpoint pair, with fallback to the AS pair and then the global median; returns
+    the prediction table, run info and the share of flows per fallback level.
+    """
     cfg = {**DEFAULTS, **cfg}
     ident, orient, min_flows = cfg["identifier"], cfg["orientation"], int(cfg["min_flows"])
     if ident not in ("site", "L2"):

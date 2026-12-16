@@ -143,6 +143,9 @@ def run_model(cfg, m):
 
 
 def main():
+    """Command line: train and evaluate the models of a config (one seed per call) and save metrics,
+    models and predictions.
+    """
     args = parse_args()
     cfg = config.load(args.config)
     if args.models:
