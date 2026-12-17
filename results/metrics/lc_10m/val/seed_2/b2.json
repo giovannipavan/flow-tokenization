@@ -1,0 +1,30 @@
+{
+  "mae": 1.9802791402785132,
+  "rmse": 47.22359234014754,
+  "rmse_robust": 5.272399670847936,
+  "p90_abs": 4.597704414367676,
+  "p99_abs": 23.06628097534181,
+  "seed": 2,
+  "train_size": 10000000,
+  "git_commit": "9db0bcb",
+  "date": "2026-12-11 23:46",
+  "n_flows": 10069254,
+  "robust_rmse_thresholds": [
+    -184.23263,
+    58.82300000000002
+  ],
+  "model": "B2 linear (L1)",
+  "n_params": 1697,
+  "train_time_s": 33.6,
+  "n_train_flows": 10001870,
+  "n_tune_flows": 1000317,
+  "best_epoch": 3,
+  "stopped_epoch": 6,
+  "best_tune_mae": 1.7319391965866089,
+  "lambda": 1e-05,
+  "max_epochs": 8,
+  "patience": 3,
+  "lr": 0.01,
+  "gamma": 0.5,
+  "batch": 4096
+}
