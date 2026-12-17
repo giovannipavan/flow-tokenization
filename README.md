@@ -371,9 +371,12 @@ no refit. MAE in the original RTT units (most likely ms).
 
 The final runs were made by our supervisor on MeluXina; their per-seed metric files and trained
 models stay on the cluster, and the `.out` logs in the repository root are the record of these
-runs. The folders in `results/metrics/` (`default`, `b3`, `vq_vs_b3`, `quick`) hold earlier
-local runs with three seeds on the same data preparation, kept for the training histories and
-subgroup metrics. Trained models are not committed (their vocabularies come from the
+runs. The folders in `results/metrics/` hold local runs with three seeds on the final data preparation:
+`default` (12 December: B0-B5 on 3M flows; subgroup metrics and B4 feature importance used in the
+report) and `vq_vs_b3` (15 December: VQ and B3 in the same run; FNAL per seed and fit diagnosis).
+`b3` (7 December, earlier preparation) only feeds `results/figures/b3_training_curves.png`, and
+`quick` is the B0/B1 setup check.
+Trained models are not committed (their vocabularies come from the
 non-public data); every model is retrained by the commands above.
 
 **Validation (10,069,254 flows), by training size** (`slurm-5582950.out`):
