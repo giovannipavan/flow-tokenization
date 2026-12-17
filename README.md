@@ -59,8 +59,8 @@ uv run python -m flowtok.run_baselines configs/quick.yaml
 
 Results (`results/`) and configs always stay in the repository.
 
-See `AGENTS.md` for the fields, the leakage rules and the splits, and
-`docs/project_summary.md` for the data analysis and the preparation decisions.
+See `docs/project_summary.md` for the fields, the data analysis and the preparation decisions,
+and the report for the leakage rules and the splits.
 
 ## Setup
 
@@ -418,7 +418,6 @@ uv run python -m flowtok.run_baselines configs/vq.yaml --seed 0   # VQ and B3 in
 ```
 .
 ├── README.md
-├── AGENTS.md                # context for coding agents and collaborators
 ├── LICENSE
 ├── pyproject.toml           # package, dependencies, ruff and pytest settings
 ├── uv.lock                  # exact versions of all dependencies (uv sync)
